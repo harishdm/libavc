@@ -2571,11 +2571,17 @@ IH264E_ERROR_T ih264e_codec_update_config(codec_t *ps_codec,
         ps_codec->s_cfg.u4_vbv_buf_size = ps_cfg->u4_vbv_buf_size;
         ps_codec->s_cfg.u4_vbv_buffer_delay = ps_cfg->u4_vbv_buffer_delay;
 
-        // irc_change_buffer_delay(ps_codec->s_rate_control.pps_rate_control_api, ps_codec->s_cfg.u4_vbv_buffer_delay);
-
-        // TODO: remove this when the support for changing buffer dynamically
-        // is yet to be added.
-        u4_init_rc = 1;
+        if (ps_codec->i4_encode_api_call_cnt > 0
+                        && ps_codec->s_rate_control.e_rc_type == CBR_NLDRC)
+        {
+            irc_change_buffer_delay(
+                            ps_codec->s_rate_control.pps_rate_control_api,
+                            ps_codec->s_cfg.u4_vbv_buffer_delay);
+        }
+        else
+        {
+            u4_init_rc = 1;
+        }
     }
     else if (ps_cfg->e_cmd == IVE_CMD_CTL_SET_AIR_PARAMS)
     {
