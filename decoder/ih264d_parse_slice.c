@@ -210,8 +210,11 @@ WORD32 ih264d_start_of_pic(dec_struct_t *ps_dec,
     if(ps_seq->u1_mb_aff_flag == 1)
     {
         ps_dec->u4_nmb_deblk = 0;
-        if(ps_dec->u4_num_cores > 2)
-            ps_dec->u4_num_cores = 2;
+        if(ps_dec->u4_num_cores > 1)
+        {
+            ps_dec->u4_num_cores = 1;
+            ps_dec->u1_separate_parse = 0;
+        }
     }
 
         ps_dec->u4_use_intrapred_line_copy = 0;

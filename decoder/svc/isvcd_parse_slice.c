@@ -170,7 +170,11 @@ WORD32 isvcd_start_of_pic(svc_dec_lyr_struct_t *ps_svc_lyr_dec, WORD32 i4_poc,
     if(ps_seq->u1_mb_aff_flag == 1)
     {
         ps_dec->u4_nmb_deblk = 0;
-        if(ps_dec->u4_num_cores > 2) ps_dec->u4_num_cores = 2;
+        if(ps_dec->u4_num_cores > 1)
+        {
+            ps_dec->u4_num_cores = 1;
+            ps_dec->u1_separate_parse = 0;
+        }
     }
 
     ps_dec->u4_use_intrapred_line_copy = 0;
