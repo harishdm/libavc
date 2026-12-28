@@ -5421,8 +5421,7 @@ WORD32 isvcd_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
                     if(ps_dec->u4_num_cores == 2)
                     {
                         /*do deblocking of all mbs*/
-                        if((ps_dec->u4_nmb_deblk == 0) && (ps_dec->u4_start_recon_deblk == 1) &&
-                           (ps_dec->ps_cur_sps->u1_mb_aff_flag == 0))
+                        if((ps_dec->u4_nmb_deblk == 0) && (ps_dec->u4_start_recon_deblk == 1))
                         {
                             UWORD8 u1_end_of_row = 0;
                             UWORD32 u4_max_addr;

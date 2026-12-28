@@ -398,13 +398,11 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
     dec_mb_info_t *p_cur_mb;
     UWORD32 u4_max_addr;
     WORD32 i;
-    UWORD32 u1_mb_aff;
     UWORD16 u2_slice_num;
     UWORD32 u4_mb_num;
     UWORD16 u2_first_mb_in_slice;
     UWORD32 i2_pic_wdin_mbs;
     UWORD32 u4_num_mbsleft, u4_end_of_row;
-    UWORD8 u1_mbaff;
     UWORD16 i16_mb_x, i16_mb_y;
     WORD32 j;
     dec_mb_info_t * ps_cur_mb_info;
@@ -454,10 +452,8 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
     }
 
     u4_max_addr = ps_dec->ps_cur_sps->u4_max_mb_addr;
-    u1_mb_aff = ps_dec->ps_cur_slice->u1_mbaff_frame_flag;
     u2_first_mb_in_slice = ps_dec->ps_computebs_cur_slice->u4_first_mb_in_slice;
     i2_pic_wdin_mbs = ps_dec->u2_frm_wd_in_mbs;
-    u1_mbaff = ps_dec->ps_cur_slice->u1_mbaff_frame_flag;
     ps_pad_mgr = &ps_dec->s_pad_mgr;
 
     if(u2_first_mb_in_slice == 0)
@@ -467,7 +463,6 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
 
     i16_mb_x = MOD(u2_first_mb_in_slice, i2_pic_wdin_mbs);
     i16_mb_y = DIV(u2_first_mb_in_slice, i2_pic_wdin_mbs);
-    i16_mb_y <<= u1_mbaff;
     ps_dec->i2_recon_thread_mb_y = i16_mb_y;
     u4_frame_stride = ps_dec->u2_frm_wd_y
                     << ps_dec->ps_cur_slice->u1_field_pic_flag;
@@ -492,13 +487,12 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
     ps_trns_addr->pu1_mb_u = ps_trns_addr->pu1_dest_u;
     ps_trns_addr->pu1_mb_v = ps_trns_addr->pu1_dest_v;
 
-    ps_dec->cur_recon_mb_num = u2_first_mb_in_slice << u1_mbaff;
+    ps_dec->cur_recon_mb_num = u2_first_mb_in_slice;
 
     u4_slice_end = 0;
     ps_dec->u4_bs_cur_slice_num_mbs = 0;
     ps_dec->u4_cur_bs_mb_num =
-                    (ps_dec->ps_computebs_cur_slice->u4_first_mb_in_slice)
-                                    << u1_mb_aff;
+                    ps_dec->ps_computebs_cur_slice->u4_first_mb_in_slice;
 
     if(ps_dec->i1_recon_in_thread3_flag)
     {
@@ -521,7 +515,7 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
     {
         WORD32 recon_mb_grp,bs_mb_grp;
         WORD32 nop_cnt = 8*128;
-        u4_num_mbsleft = ((i2_pic_wdin_mbs - i16_mb_x) << u1_mbaff);
+        u4_num_mbsleft = i2_pic_wdin_mbs - i16_mb_x;
         if(u4_num_mbsleft <= ps_dec->u4_recon_mb_grp)
         {
             recon_mb_grp = u4_num_mbsleft;
@@ -532,7 +526,7 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
         {
             recon_mb_grp = ps_dec->u4_recon_mb_grp;
             u4_end_of_row = 0;
-            i16_mb_x += (recon_mb_grp >> u1_mbaff);
+            i16_mb_x += recon_mb_grp;
         }
 
 
@@ -620,8 +614,10 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
 
             if(u4_end_of_row)
             {
-                ps_dec->i2_recon_thread_mb_y += (1 << u1_mbaff);
+                ps_dec->i2_recon_thread_mb_y++;
                 u2_mb_y = ps_dec->i2_recon_thread_mb_y;
+                u4_frame_stride = ps_dec->u2_frm_wd_y
+                                << ps_dec->ps_cur_slice->u1_field_pic_flag;
                 y_offset = (u2_mb_y * u4_frame_stride) << 4;
                 ps_trns_addr->pu1_dest_y = ps_dec->s_cur_pic.pu1_buf1 + y_offset;
 

@@ -2737,7 +2737,7 @@ WORD32 ih264d_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
         {
 
             /*do deblocking of all mbs*/
-            if((ps_dec->u4_nmb_deblk == 0) &&(ps_dec->u4_start_recon_deblk == 1) && (ps_dec->ps_cur_sps->u1_mb_aff_flag == 0))
+            if((ps_dec->u4_nmb_deblk == 0) && (ps_dec->u4_start_recon_deblk == 1))
             {
                 UWORD32 u4_num_mbs,u4_max_addr;
                 tfr_ctxt_t s_tfr_ctxt;

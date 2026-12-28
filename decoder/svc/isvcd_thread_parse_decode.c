@@ -78,7 +78,6 @@ WORD32 isvcd_decode_recon_tfr_nmb_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec, U
     dec_mb_info_t *ps_cur_mb_info;
     dec_svc_mb_info_t *ps_svc_cur_mb_info;
     dec_struct_t *ps_dec = &ps_svc_lyr_dec->s_dec;
-    const UWORD32 u1_mbaff = ps_dec->ps_cur_slice->u1_mbaff_frame_flag;
     UWORD32 u1_slice_type, u1_B;
     WORD32 u1_skip_th;
     UWORD32 u1_ipcm_th;
@@ -98,7 +97,7 @@ WORD32 isvcd_decode_recon_tfr_nmb_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec, U
     while(1)
     {
         UWORD32 u4_max_mb =
-            (UWORD32) (ps_dec->i2_dec_thread_mb_y + (1 << u1_mbaff)) * ps_dec->u2_frm_wd_in_mbs - 1;
+            (UWORD32) (ps_dec->i2_dec_thread_mb_y + 1) * ps_dec->u2_frm_wd_in_mbs - 1;
         u4_mb_num = u2_cur_dec_mb_num;
         /*introducing 1 MB delay*/
         u4_mb_num = MIN(u4_mb_num + u4_num_mbs + 1, u4_max_mb);
@@ -175,7 +174,7 @@ WORD32 isvcd_decode_recon_tfr_nmb_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec, U
                 ps_pred_pkd = ps_dec->ps_pred_pkd + u4_pred_info_pkd_idx;
 
                 ps_dec->p_form_mb_part_info_thread(ps_pred_pkd, ps_dec, ps_cur_mb_info->u2_mbx,
-                                                   ps_cur_mb_info->u2_mby, (i >> u1_mbaff),
+                                                   ps_cur_mb_info->u2_mby, i,
                                                    ps_cur_mb_info);
 
                 u4_pred_info_pkd_idx++;
@@ -196,7 +195,7 @@ WORD32 isvcd_decode_recon_tfr_nmb_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec, U
                 ps_pred_pkd = ps_dec->ps_pred_pkd + u4_pred_info_pkd_idx;
 
                 ps_dec->p_form_mb_part_info_thread(ps_pred_pkd, ps_dec, ps_cur_mb_info->u2_mbx,
-                                                   ps_cur_mb_info->u2_mby, (i >> u1_mbaff),
+                                                   ps_cur_mb_info->u2_mby, i,
                                                    ps_cur_mb_info);
 
                 u4_pred_info_pkd_idx++;
@@ -352,7 +351,7 @@ WORD32 isvcd_decode_recon_tfr_nmb_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec, U
     {
         u4_end_of_row = 0;
         /*Number of MB's left in row*/
-        u4_num_mbs_next = u4_num_mbs_next + ((u4_num_mbs - i) >> u1_mbaff);
+        u4_num_mbs_next = u4_num_mbs_next + (u4_num_mbs - i);
     }
 
     ih264d_decode_tfr_nmb(ps_dec, (i), u4_num_mbs_next, u4_end_of_row);
@@ -383,7 +382,7 @@ WORD32 isvcd_decode_slice_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
     UWORD32 u4_num_mbs_next, u4_num_mbsleft, u4_end_of_row = 0;
     dec_struct_t *ps_dec = &ps_svc_lyr_dec->s_dec;
     const UWORD32 i2_pic_wdin_mbs = ps_dec->u2_frm_wd_in_mbs;
-    UWORD32 u4_mbaff, u4_num_mbs;
+    UWORD32 u4_num_mbs;
 
     UWORD16 u2_first_mb_in_slice;
     UWORD16 i16_mb_x, i16_mb_y;
@@ -437,13 +436,11 @@ WORD32 isvcd_decode_slice_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
         }
     }
 
-    u4_mbaff = ps_dec->ps_cur_slice->u1_mbaff_frame_flag;
     u2_first_mb_in_slice = ps_dec->ps_decode_cur_slice->u4_first_mb_in_slice;
     i16_mb_x = MOD(u2_first_mb_in_slice, i2_pic_wdin_mbs);
     i16_mb_y = DIV(u2_first_mb_in_slice, i2_pic_wdin_mbs);
-    i16_mb_y <<= u4_mbaff;
     ps_dec->i2_dec_thread_mb_y = i16_mb_y;
-    ps_dec->cur_dec_mb_num = u2_first_mb_in_slice << u4_mbaff;
+    ps_dec->cur_dec_mb_num = u2_first_mb_in_slice;
 
     if((ps_dec->u4_num_cores == 2) || !ps_dec->i1_recon_in_thread3_flag)
     {
@@ -474,29 +471,24 @@ WORD32 isvcd_decode_slice_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
     ps_trns_addr->pu1_mb_v = ps_trns_addr->pu1_dest_v;
 
     /* Initialise MC and formMbPartInfo fn ptrs one time based on profile_idc */
+    if((ps_dec->ps_cur_slice->u1_field_pic_flag != 0) ||
+       (ps_dec->ps_decode_cur_slice->slice_type == B_SLICE) ||
+       (ps_dec->ps_cur_pps->u1_wted_pred_flag != 0))
+    {
+        ps_dec->p_mc_dec_thread = ih264d_motion_compensate_mp;
+        ps_dec->p_form_mb_part_info_thread = ih264d_form_mb_part_info_mp;
+    }
+    else
     {
         ps_dec->p_mc_dec_thread = ih264d_motion_compensate_bp;
         ps_dec->p_form_mb_part_info_thread = ih264d_form_mb_part_info_bp;
-    }
-    {
-        UWORD8 uc_nofield_nombaff;
-        uc_nofield_nombaff = ((ps_dec->ps_cur_slice->u1_field_pic_flag == 0) &&
-                              (ps_dec->ps_cur_slice->u1_mbaff_frame_flag == 0) &&
-                              (ps_dec->ps_decode_cur_slice->slice_type != B_SLICE) &&
-                              (ps_dec->ps_cur_pps->u1_wted_pred_flag == 0));
-
-        if(uc_nofield_nombaff == 0)
-        {
-            ps_dec->p_mc_dec_thread = ih264d_motion_compensate_mp;
-            ps_dec->p_form_mb_part_info_thread = ih264d_form_mb_part_info_mp;
-        }
     }
 
     ps_dec->u4_cur_slice_decode_done = 0;
 
     while(ps_dec->u4_cur_slice_decode_done != 1)
     {
-        u4_num_mbsleft = ((i2_pic_wdin_mbs - i16_mb_x) << u4_mbaff);
+        u4_num_mbsleft = i2_pic_wdin_mbs - i16_mb_x;
 
         if(u4_num_mbsleft <= ps_dec->u4_recon_mb_grp)
         {
@@ -512,8 +504,8 @@ WORD32 isvcd_decode_slice_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
             u4_num_mbs = ps_dec->u4_recon_mb_grp;
 
             /*Indicate number of mb's left in a row*/
-            u4_num_mbs_next = i2_pic_wdin_mbs - i16_mb_x - (ps_dec->u4_recon_mb_grp >> u4_mbaff);
-            i16_mb_x += (u4_num_mbs >> u4_mbaff);
+            u4_num_mbs_next = i2_pic_wdin_mbs - i16_mb_x - ps_dec->u4_recon_mb_grp;
+            i16_mb_x += u4_num_mbs;
             u4_end_of_row = 0;
         }
         if(ps_svc_lyr_dec->u1_layer_identifier == TARGET_LAYER)
