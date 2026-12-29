@@ -1135,12 +1135,16 @@ WORD32 isvcd_parse_decode_slice_ext_nal(UWORD8 u1_is_idr_slice, UWORD8 u1_nal_re
        (ps_dec->ps_parse_cur_slice->u4_first_mb_in_slice <
         (UWORD32) (ps_dec->u4_total_mbs_coded >> ps_dec->ps_cur_slice->u1_mbaff_frame_flag)))
     {
-        ps_dec->ps_parse_cur_slice++;
         ps_dec->u2_cur_slice_num++;
+        ih264d_wait_for_slice_slot(ps_dec);
+        ps_dec->ps_parse_cur_slice =
+            &ps_dec->ps_dec_slice_buf[ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK];
+        ps_dec->ps_parse_cur_slice->u4_first_mb_in_slice =
+            (UWORD32) (ps_dec->u4_total_mbs_coded >> ps_dec->ps_cur_slice->u1_mbaff_frame_flag);
         // in the case of single core increment ps_decode_cur_slice
         if(ps_dec->u1_separate_parse == 0)
         {
-            ps_dec->ps_decode_cur_slice++;
+            ps_dec->ps_decode_cur_slice = ps_dec->ps_parse_cur_slice;
         }
     }
 
@@ -1466,7 +1470,7 @@ WORD32 isvcd_parse_decode_slice_ext_nal(UWORD8 u1_is_idr_slice, UWORD8 u1_nal_re
         WORD32 size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_dec);
         UWORD8 *pu1_buf = (UWORD8 *) ps_dec->pv_map_ref_idx_to_poc_buf;
 
-        pu1_buf += size * ps_dec->u2_cur_slice_num;
+        pu1_buf += size * (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
         ps_dec->ps_parse_cur_slice->ppv_map_ref_idx_to_poc = (void *) pu1_buf;
     }
 
@@ -2371,12 +2375,16 @@ WORD32 isvcd_parse_decode_slice(UWORD8 u1_is_idr_slice, UWORD8 u1_nal_ref_idc,
        (ps_dec->ps_parse_cur_slice->u4_first_mb_in_slice <
         (UWORD32) (ps_dec->u4_total_mbs_coded >> ps_dec->ps_cur_slice->u1_mbaff_frame_flag)))
     {
-        ps_dec->ps_parse_cur_slice++;
         ps_dec->u2_cur_slice_num++;
+        ih264d_wait_for_slice_slot(ps_dec);
+        ps_dec->ps_parse_cur_slice =
+            &ps_dec->ps_dec_slice_buf[ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK];
+        ps_dec->ps_parse_cur_slice->u4_first_mb_in_slice =
+            (UWORD32) (ps_dec->u4_total_mbs_coded >> ps_dec->ps_cur_slice->u1_mbaff_frame_flag);
         // in the case of single core increment ps_decode_cur_slice
         if(ps_dec->u1_separate_parse == 0)
         {
-            ps_dec->ps_decode_cur_slice++;
+            ps_dec->ps_decode_cur_slice = ps_dec->ps_parse_cur_slice;
         }
     }
 
@@ -2708,7 +2716,7 @@ WORD32 isvcd_parse_decode_slice(UWORD8 u1_is_idr_slice, UWORD8 u1_nal_ref_idc,
         WORD32 size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_dec);
         UWORD8 *pu1_buf = (UWORD8 *) ps_dec->pv_map_ref_idx_to_poc_buf;
 
-        pu1_buf += size * ps_dec->u2_cur_slice_num;
+        pu1_buf += size * (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
         ps_dec->ps_parse_cur_slice->ppv_map_ref_idx_to_poc = (void *) pu1_buf;
     }
 

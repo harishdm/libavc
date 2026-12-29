@@ -100,6 +100,13 @@
 #define PAD_MAP_IDX_POC             (1)
 #define OFFSET_MAP_IDX_POC          (1)
 
+/** Ring buffer size for per-slice buffers (ps_dec_slice_buf, pv_map_ref_idx_to_poc_buf).
+ *  Must be a power of 2 and >= (H264_MAX_FRAME_WIDTH >> 4) so that slice
+ *  (N - MAX_SLICE_BUF_ENTRIES) lies in an earlier MB row than slice N.
+ */
+#define MAX_SLICE_BUF_ENTRIES       256
+#define SLICE_BUF_IDX_MASK          (MAX_SLICE_BUF_ENTRIES - 1)
+
 #define OFFSET_MAP_IDX_POC          (1)
 
 #define NAL_REF_IDC(nal_first_byte)       ((nal_first_byte >> 5) & 0x3)

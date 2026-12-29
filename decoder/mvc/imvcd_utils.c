@@ -824,15 +824,15 @@ WORD32 imvcd_allocate_dynamic_bufs(mvc_dec_ctxt_t *ps_mvcd_ctxt)
     memset(ps_view_ctxt->ps_frm_mb_info, 0, i4_mem_size);
 
     i4_mem_size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_view_ctxt);
-    i4_mem_size *= u4_total_mbs;
-    i4_mem_size += sizeof(dec_slice_struct_t) * u4_total_mbs;
+    i4_mem_size *= MAX_SLICE_BUF_ENTRIES;
+    i4_mem_size += sizeof(dec_slice_struct_t) * MAX_SLICE_BUF_ENTRIES;
     pv_buf = ps_view_ctxt->pf_aligned_alloc(pv_mem_ctxt, i4_default_alignment, i4_mem_size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
 
     ps_view_ctxt->ps_dec_slice_buf = pv_buf;
     memset(ps_view_ctxt->ps_dec_slice_buf, 0, i4_mem_size);
     pu1_buf = (UWORD8 *) ps_view_ctxt->ps_dec_slice_buf;
-    pu1_buf += sizeof(dec_slice_struct_t) * u4_total_mbs;
+    pu1_buf += sizeof(dec_slice_struct_t) * MAX_SLICE_BUF_ENTRIES;
     ps_view_ctxt->pv_map_ref_idx_to_poc_buf = (void *) pu1_buf;
 
     /* Allocate memory for packed pred info */

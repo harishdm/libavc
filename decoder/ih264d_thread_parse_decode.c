@@ -59,6 +59,46 @@ void ih264d_copy_intra_pred_line(dec_struct_t *ps_dec,
                                  dec_mb_info_t *ps_cur_mb_info,
                                  UWORD32 nmb_index);
 
+void ih264d_wait_for_slice_slot(dec_struct_t *ps_dec)
+{
+    if(ps_dec->u1_separate_parse && ps_dec->u4_dec_thread_created)
+    {
+        WORD32 nop_cnt = 8 * 128;
+
+        while((ps_dec->i4_break_threads != 1) && (ps_dec->i4_error_code == 0))
+        {
+            UWORD16 u2_dec_diff =
+                            (UWORD16)(ps_dec->u2_cur_slice_num
+                                            - ps_dec->u2_cur_slice_num_dec_thread);
+            UWORD16 u2_bs_diff = 0;
+
+            if(ps_dec->u4_bs_deblk_thread_created)
+            {
+                u2_bs_diff = (UWORD16)(ps_dec->u2_cur_slice_num
+                                - ps_dec->u2_cur_slice_num_bs);
+            }
+
+            if((u2_dec_diff < MAX_SLICE_BUF_ENTRIES)
+                            && (u2_bs_diff < MAX_SLICE_BUF_ENTRIES))
+            {
+                DATA_SYNC();
+                break;
+            }
+
+            if(nop_cnt > 0)
+            {
+                nop_cnt -= 128;
+                NOP(128);
+            }
+            else
+            {
+                nop_cnt = 8 * 128;
+                ithread_yield();
+            }
+        }
+    }
+}
+
 void ih264d_parse_tfr_nmb(dec_struct_t * ps_dec,
                           UWORD32 u4_mb_idx,
                           UWORD32 u4_num_mbs,
@@ -233,6 +273,20 @@ WORD32 ih264d_decode_recon_tfr_nmb_thread(dec_struct_t * ps_dec,
         }
         else
         {
+            /* If the first MB of this row belongs to a new slice, the current
+             * slice has ended — exit without waiting for the end of the row.
+             */
+            CHECK_MB_MAP_BYTE(u2_cur_dec_mb_num, ps_dec->pu1_dec_mb_map, u4_cond);
+            if(u4_cond)
+            {
+                DATA_SYNC();
+                GET_SLICE_NUM_MAP(ps_dec->pu2_slice_num_map, u2_cur_dec_mb_num,
+                                  u2_slice_num);
+                if(u2_slice_num != ps_dec->u2_cur_slice_num_dec_thread)
+                {
+                    break;
+                }
+            }
             if(nop_cnt > 0)
             {
                 nop_cnt -= 128;
@@ -580,8 +634,12 @@ void ih264d_decode_picture_thread(dec_struct_t *ps_dec )
             }
             else
             {
-                ps_dec->ps_decode_cur_slice++;
-                ps_dec->u2_cur_slice_num_dec_thread++;
+                UWORD16 u2_next_slice = ps_dec->u2_cur_slice_num_dec_thread + 1;
+                ps_dec->ps_decode_cur_slice =
+                                &ps_dec->ps_dec_slice_buf[u2_next_slice
+                                                & SLICE_BUF_IDX_MASK];
+                DATA_SYNC();
+                ps_dec->u2_cur_slice_num_dec_thread = u2_next_slice;
             }
 
         }

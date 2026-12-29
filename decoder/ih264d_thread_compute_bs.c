@@ -550,6 +550,21 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
             }
             else
             {
+                /* If the first MB of this row belongs to a new slice, the current
+                 * slice has ended — exit without waiting for the end of the row.
+                 */
+                CHECK_MB_MAP_BYTE(ps_dec->cur_recon_mb_num,
+                                  ps_dec->pu1_dec_mb_map, u4_cond);
+                if(u4_cond)
+                {
+                    DATA_SYNC();
+                    GET_SLICE_NUM_MAP(ps_dec->pu2_slice_num_map,
+                                      ps_dec->cur_recon_mb_num, u2_slice_num);
+                    if(u2_slice_num != ps_dec->u2_cur_slice_num_bs)
+                    {
+                        break;
+                    }
+                }
                 if(nop_cnt > 0)
                 {
                     nop_cnt -= 128;
@@ -725,8 +740,12 @@ void ih264d_recon_deblk_thread(dec_struct_t *ps_dec)
             }
             else
             {
-                ps_dec->ps_computebs_cur_slice++;
-                ps_dec->u2_cur_slice_num_bs++;
+                UWORD16 u2_next_slice = ps_dec->u2_cur_slice_num_bs + 1;
+                ps_dec->ps_computebs_cur_slice =
+                                &ps_dec->ps_dec_slice_buf[u2_next_slice
+                                                & SLICE_BUF_IDX_MASK];
+                DATA_SYNC();
+                ps_dec->u2_cur_slice_num_bs = u2_next_slice;
             }
             DEBUG_THREADS_PRINTF("CBS thread:Got next slice/end of frame signal \n ");
 

@@ -110,6 +110,19 @@ WORD32 isvcd_decode_recon_tfr_nmb_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec, U
         }
         else
         {
+            /* If the first MB of this row belongs to a new slice, the current
+             * slice has ended — exit without waiting for the end of the row.
+             */
+            CHECK_MB_MAP_BYTE(u2_cur_dec_mb_num, ps_dec->pu1_dec_mb_map, u4_cond);
+            if(u4_cond)
+            {
+                DATA_SYNC();
+                GET_SLICE_NUM_MAP(ps_dec->pu2_slice_num_map, u2_cur_dec_mb_num, u2_slice_num);
+                if(u2_slice_num != ps_dec->u2_cur_slice_num_dec_thread)
+                {
+                    break;
+                }
+            }
             if(nop_cnt > 0)
             {
                 nop_cnt -= 128;
@@ -563,7 +576,11 @@ void isvcd_decode_picture_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
             DEBUG_THREADS_PRINTF(" Entering decode slice svc ext\n");
 
             ret = isvcd_decode_slice_thread(ps_svc_lyr_dec);
-            if(OK != ret) break;
+            if(OK != ret)
+            {
+                if(0 == ps_dec->i4_error_code) ps_dec->i4_error_code = ret;
+                break;
+            }
             DEBUG_THREADS_PRINTF(" Exit  isvcd_decode_slice_thread\n");
 
             if(ps_dec->cur_dec_mb_num > ps_dec->ps_cur_sps->u4_max_mb_addr)
@@ -573,8 +590,11 @@ void isvcd_decode_picture_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
             }
             else
             {
-                ps_dec->ps_decode_cur_slice++;
-                ps_dec->u2_cur_slice_num_dec_thread++;
+                UWORD16 u2_next_slice = ps_dec->u2_cur_slice_num_dec_thread + 1;
+                ps_dec->ps_decode_cur_slice =
+                    &ps_dec->ps_dec_slice_buf[u2_next_slice & SLICE_BUF_IDX_MASK];
+                DATA_SYNC();
+                ps_dec->u2_cur_slice_num_dec_thread = u2_next_slice;
             }
         }
         if(ps_dec->u4_output_present && (2 == ps_dec->u4_num_cores) &&

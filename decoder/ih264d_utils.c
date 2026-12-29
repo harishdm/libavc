@@ -2115,16 +2115,22 @@ WORD16 ih264d_allocate_dynamic_bufs(dec_struct_t * ps_dec)
     memset(ps_dec->ps_frm_mb_info, 0, size);
 
     /* Allocate memory for slice headers dec_slice_struct_t */
+#if (MAX_SLICE_BUF_ENTRIES & SLICE_BUF_IDX_MASK) != 0
+#error "MAX_SLICE_BUF_ENTRIES must be a power of 2"
+#endif
+#if MAX_SLICE_BUF_ENTRIES < (H264_MAX_FRAME_WIDTH >> 4)
+#error "MAX_SLICE_BUF_ENTRIES must be >= max MBs per row (H264_MAX_FRAME_WIDTH >> 4)"
+#endif
     size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_dec);
-    size *= u4_total_mbs;
-    size += sizeof(dec_slice_struct_t) * u4_total_mbs;
+    size *= MAX_SLICE_BUF_ENTRIES;
+    size += sizeof(dec_slice_struct_t) * MAX_SLICE_BUF_ENTRIES;
     pv_buf = ps_dec->pf_aligned_alloc(pv_mem_ctxt, 128, size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
 
     ps_dec->ps_dec_slice_buf = pv_buf;
     memset(ps_dec->ps_dec_slice_buf, 0, size);
     pu1_buf = (UWORD8 *)ps_dec->ps_dec_slice_buf;
-    pu1_buf += sizeof(dec_slice_struct_t) * u4_total_mbs;
+    pu1_buf += sizeof(dec_slice_struct_t) * MAX_SLICE_BUF_ENTRIES;
     ps_dec->pv_map_ref_idx_to_poc_buf = (void *)pu1_buf;
 
     /* Allocate memory for packed pred info */

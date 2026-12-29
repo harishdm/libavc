@@ -42,6 +42,7 @@ WORD32 ih264d_decode_recon_tfr_nmb_thread(dec_struct_t * ps_dec,
                                           UWORD32 u4_end_of_row);
 void ih264d_decode_picture_thread(dec_struct_t *ps_dec);
 WORD32 ih264d_decode_slice_thread(dec_struct_t *ps_dec);
+void ih264d_wait_for_slice_slot(dec_struct_t *ps_dec);
 
 
 

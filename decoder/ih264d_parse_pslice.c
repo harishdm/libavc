@@ -1609,7 +1609,8 @@ WORD32 ih264d_mark_err_slice_skip(dec_struct_t * ps_dec,
         // Middle / last slice
 
         dec_slice_struct_t *ps_parse_cur_slice;
-        ps_parse_cur_slice = ps_dec->ps_dec_slice_buf + ps_dec->u2_cur_slice_num;
+        ps_parse_cur_slice = ps_dec->ps_dec_slice_buf
+                        + (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
 
         if(ps_dec->u1_slice_header_done
             && ps_parse_cur_slice == ps_dec->ps_parse_cur_slice)
@@ -1698,7 +1699,16 @@ WORD32 ih264d_mark_err_slice_skip(dec_struct_t * ps_dec,
                 ps_dec->i2_prev_slice_mbx = ps_dec->u2_mbx;
                 ps_dec->i2_prev_slice_mby = ps_dec->u2_mby;
                 ps_dec->u2_cur_slice_num++;
-                ps_dec->ps_parse_cur_slice++;
+                ih264d_wait_for_slice_slot(ps_dec);
+                ps_dec->ps_parse_cur_slice = ps_dec->ps_dec_slice_buf
+                                + (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
+                ps_dec->ps_parse_cur_slice->u4_first_mb_in_slice =
+                                (UWORD32)(ps_dec->u4_total_mbs_coded
+                                                >> ps_slice->u1_mbaff_frame_flag);
+                if(ps_dec->u1_separate_parse == 0)
+                {
+                    ps_dec->ps_decode_cur_slice = ps_dec->ps_parse_cur_slice;
+                }
             }
 
         }
@@ -1706,7 +1716,11 @@ WORD32 ih264d_mark_err_slice_skip(dec_struct_t * ps_dec,
         {
             // Slice missing / header corrupted
             ps_dec->ps_parse_cur_slice = ps_dec->ps_dec_slice_buf
-                                            + ps_dec->u2_cur_slice_num;
+                                            + (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
+            if(ps_dec->u1_separate_parse == 0)
+            {
+                ps_dec->ps_decode_cur_slice = ps_dec->ps_parse_cur_slice;
+            }
         }
     }
 
@@ -1717,7 +1731,7 @@ WORD32 ih264d_mark_err_slice_skip(dec_struct_t * ps_dec,
         WORD32 size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_dec);
         UWORD8 *pu1_buf = (UWORD8 *)ps_dec->pv_map_ref_idx_to_poc_buf;
 
-        pu1_buf += size * ps_dec->u2_cur_slice_num;
+        pu1_buf += size * (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
         ps_dec->ps_parse_cur_slice->ppv_map_ref_idx_to_poc = (volatile void **)pu1_buf;
     }
     u1_mbaff = ps_slice->u1_mbaff_frame_flag;
@@ -1898,8 +1912,16 @@ WORD32 ih264d_mark_err_slice_skip(dec_struct_t * ps_dec,
     /* incremented here only if first slice is inserted */
     if(ps_dec->u4_first_slice_in_pic != 0)
     {
-        ps_dec->ps_parse_cur_slice++;
         ps_dec->u2_cur_slice_num++;
+        ps_dec->ps_parse_cur_slice = ps_dec->ps_dec_slice_buf
+                        + (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
+        ps_dec->ps_parse_cur_slice->u4_first_mb_in_slice =
+                        (UWORD32)(ps_dec->u4_total_mbs_coded
+                                        >> ps_slice->u1_mbaff_frame_flag);
+        if(ps_dec->u1_separate_parse == 0)
+        {
+            ps_dec->ps_decode_cur_slice = ps_dec->ps_parse_cur_slice;
+        }
     }
 
     ps_dec->i2_prev_slice_mbx = ps_dec->u2_mbx;
