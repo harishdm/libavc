@@ -1204,7 +1204,7 @@ void ih264d_get_implicit_weights(dec_struct_t *ps_dec)
     UWORD32 ui_temp0, ui_temp1;
     UWORD8 uc_num_ref_idx_l0_active, uc_num_ref_idx_l1_active;
 
-    pu4_iwt_ofst = ps_dec->pu4_wts_ofsts_mat;
+    pu4_iwt_ofst = ps_dec->pu4_wt_ofsts;
     uc_num_ref_idx_l0_active =
                     ps_dec->ps_cur_slice->u1_num_ref_idx_lx_active[0];
     uc_num_ref_idx_l1_active =
@@ -1545,18 +1545,21 @@ WORD32 ih264d_parse_bslice(dec_struct_t * ps_dec, UWORD16 u2_first_mb_in_slice)
         ret = ih264d_parse_pred_weight_table(ps_slice, ps_bitstrm);
         if(ret != OK)
             return ret;
+        ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
         ih264d_form_pred_weight_matrix(ps_dec);
-        ps_dec->pu4_wt_ofsts = ps_dec->pu4_wts_ofsts_mat;
     }
     else if(ps_pps->u1_wted_bipred_idc == 2)
     {
         /* Implicit Weighted prediction */
         ps_slice->u2_log2Y_crwd = 0x0505;
-        ps_dec->pu4_wt_ofsts = ps_dec->pu4_wts_ofsts_mat;
+        ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
         ih264d_get_implicit_weights(ps_dec);
     }
     else
+    {
         ps_dec->ps_cur_slice->u2_log2Y_crwd = 0;
+        ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
+    }
 
     ps_dec->ps_parse_cur_slice->u2_log2Y_crwd =
                     ps_dec->ps_cur_slice->u2_log2Y_crwd;

@@ -639,7 +639,7 @@ WORD32 isvcd_start_of_pic(svc_dec_lyr_struct_t *ps_svc_lyr_dec, WORD32 i4_poc,
     ps_dec->u4_cur_deblk_mb_num = 0;
     ps_dec->u4_deblk_mb_x = 0;
     ps_dec->u4_deblk_mb_y = 0;
-    ps_dec->pu4_wt_ofsts = ps_dec->pu4_wts_ofsts_mat;
+    ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
 
     ps_dec->u4_first_slice_in_pic = 0;
     H264_MUTEX_UNLOCK(&ps_dec->process_disp_mutex);
@@ -1473,6 +1473,8 @@ WORD32 isvcd_parse_decode_slice_ext_nal(UWORD8 u1_is_idr_slice, UWORD8 u1_nal_re
         pu1_buf += size * (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
         ps_dec->ps_parse_cur_slice->ppv_map_ref_idx_to_poc = (void *) pu1_buf;
     }
+
+    ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
 
     if(ps_dec->u1_separate_parse)
     {
@@ -2719,6 +2721,8 @@ WORD32 isvcd_parse_decode_slice(UWORD8 u1_is_idr_slice, UWORD8 u1_nal_ref_idc,
         pu1_buf += size * (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
         ps_dec->ps_parse_cur_slice->ppv_map_ref_idx_to_poc = (void *) pu1_buf;
     }
+
+    ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
 
     if(ps_dec->u1_separate_parse)
     {

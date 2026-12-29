@@ -531,13 +531,6 @@ WORD32 ih264d_form_mb_part_info_mp(pred_info_pkd_t *ps_pred_pkd,
 
 
 
-    if(ps_dec->ps_cur_pps->u1_wted_pred_flag)
-    {
-            pu4_wt_offset = (UWORD32*)&ps_dec->pu4_wt_ofsts[2
-                            * X3(i1_ref_idx)];
-    }
-
-
     pu4_wt_offset = ps_pred_pkd->pu4_wt_offst;
 
 

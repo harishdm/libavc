@@ -2133,6 +2133,36 @@ WORD16 ih264d_allocate_dynamic_bufs(dec_struct_t * ps_dec)
     pu1_buf += sizeof(dec_slice_struct_t) * MAX_SLICE_BUF_ENTRIES;
     ps_dec->pv_map_ref_idx_to_poc_buf = (void *)pu1_buf;
 
+    /* Allocate per-slice weighted prediction matrix ring buffer for MT */
+    {
+        UWORD32 i;
+        UWORD32 u4_max_ref_idx = MAX_FRAMES << uc_frmOrFld;
+        UWORD32 u4_wt_mat_entries = 2 * 3 * u4_max_ref_idx * u4_max_ref_idx;
+
+        if(ps_dec->u1_separate_parse)
+        {
+            size = sizeof(UWORD32) * u4_wt_mat_entries * MAX_SLICE_BUF_ENTRIES;
+            pv_buf = ps_dec->pf_aligned_alloc(pv_mem_ctxt, 128, size);
+            RETURN_IF((NULL == pv_buf), IV_FAIL);
+            memset(pv_buf, 0, size);
+            ps_dec->pu4_wts_ofsts_mat_buf = (UWORD32 *)pv_buf;
+            for(i = 0; i < MAX_SLICE_BUF_ENTRIES; i++)
+            {
+                ps_dec->ps_dec_slice_buf[i].pu4_wts_ofsts_mat =
+                                ps_dec->pu4_wts_ofsts_mat_buf
+                                + (i * u4_wt_mat_entries);
+            }
+        }
+        else
+        {
+            for(i = 0; i < MAX_SLICE_BUF_ENTRIES; i++)
+            {
+                ps_dec->ps_dec_slice_buf[i].pu4_wts_ofsts_mat =
+                                ps_dec->pu4_wts_ofsts_mat;
+            }
+        }
+    }
+
     /* Allocate memory for packed pred info */
     num_entries = u4_total_mbs;
     num_entries *= 16 * 2;
@@ -2374,6 +2404,7 @@ WORD16 ih264d_free_dynamic_bufs(dec_struct_t * ps_dec)
     PS_DEC_ALIGNED_FREE(ps_dec, ps_dec->pu1_recon_mb_map);
     PS_DEC_ALIGNED_FREE(ps_dec, ps_dec->pu2_slice_num_map);
     PS_DEC_ALIGNED_FREE(ps_dec, ps_dec->ps_dec_slice_buf);
+    PS_DEC_ALIGNED_FREE(ps_dec, ps_dec->pu4_wts_ofsts_mat_buf);
     PS_DEC_ALIGNED_FREE(ps_dec, ps_dec->ps_frm_mb_info);
     PS_DEC_ALIGNED_FREE(ps_dec, ps_dec->pi2_coeff_data);
     PS_DEC_ALIGNED_FREE(ps_dec, ps_dec->ps_parse_mb_data);

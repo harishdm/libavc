@@ -1744,6 +1744,15 @@ WORD32 ih264d_mark_err_slice_skip(dec_struct_t * ps_dec,
 
     ps_dec->ps_parse_cur_slice->u4_first_mb_in_slice = ps_dec->u4_total_mbs_coded >> u1_mbaff;
     ps_dec->ps_parse_cur_slice->u2_log2Y_crwd =    ps_dec->ps_cur_slice->u2_log2Y_crwd;
+    ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
+    if(ps_dec->pu4_wt_ofsts)
+    {
+        UWORD32 u4_y_wt = (1U << (ps_dec->ps_cur_slice->u2_log2Y_crwd & 0xff));
+        UWORD32 u4_uv_wt = (1U << (ps_dec->ps_cur_slice->u2_log2Y_crwd >> 8));
+        ps_dec->pu4_wt_ofsts[0] = u4_y_wt;
+        ps_dec->pu4_wt_ofsts[2] = u4_uv_wt;
+        ps_dec->pu4_wt_ofsts[4] = u4_uv_wt;
+    }
 
 
     if(ps_dec->u1_separate_parse)
@@ -2100,13 +2109,13 @@ WORD32 ih264d_parse_pslice(dec_struct_t *ps_dec, UWORD16 u2_first_mb_in_slice)
         ret = ih264d_parse_pred_weight_table(ps_cur_slice, ps_bitstrm);
         if(ret != OK)
             return ret;
+        ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
         ih264d_form_pred_weight_matrix(ps_dec);
-        ps_dec->pu4_wt_ofsts = ps_dec->pu4_wts_ofsts_mat;
     }
     else
     {
         ps_dec->ps_cur_slice->u2_log2Y_crwd = 0;
-        ps_dec->pu4_wt_ofsts = ps_dec->pu4_wts_ofsts_mat;
+        ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
     }
 
     ps_dec->ps_parse_cur_slice->u2_log2Y_crwd =

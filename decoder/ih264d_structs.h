@@ -676,6 +676,7 @@ typedef struct _dec_slice_struct
     volatile UWORD16 u2_log2Y_crwd;
     volatile void **ppv_map_ref_idx_to_poc;
     volatile void *pv_tu_coeff_data_start;
+    UWORD32 *pu4_wts_ofsts_mat;
 } dec_slice_struct_t;
 
 /**
@@ -1359,6 +1360,7 @@ typedef struct _DecStruct
     volatile UWORD16 *pu2_slice_num_map;
     dec_slice_struct_t *ps_dec_slice_buf;
     void *pv_map_ref_idx_to_poc_buf;
+    UWORD32 *pu4_wts_ofsts_mat_buf;
     dec_mb_info_t *ps_frm_mb_info;
     volatile dec_slice_struct_t * volatile ps_parse_cur_slice;
     volatile dec_slice_struct_t * volatile ps_decode_cur_slice;

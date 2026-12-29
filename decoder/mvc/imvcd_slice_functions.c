@@ -1215,7 +1215,7 @@ static WORD32 imvcd_pic_init(mvc_dec_ctxt_t *ps_mvcd_ctxt, pocstruct_t *ps_cur_p
 
     ps_view_ctxt->u4_deblk_mb_x = 0;
     ps_view_ctxt->u4_deblk_mb_y = 0;
-    ps_view_ctxt->pu4_wt_ofsts = ps_view_ctxt->pu4_wts_ofsts_mat;
+    ps_view_ctxt->pu4_wt_ofsts = ps_view_ctxt->ps_parse_cur_slice->pu4_wts_ofsts_mat;
 
     ps_view_ctxt->u4_first_slice_in_pic = 0;
 
@@ -1596,6 +1596,8 @@ static WORD32 imvcd_parse_pslice(mvc_dec_ctxt_t *ps_mvcd_ctxt)
 
     imvcd_init_ref_idx_to_ref_buf_map(ps_mvcd_ctxt);
 
+    ps_view_ctxt->pu4_wt_ofsts = ps_view_ctxt->ps_parse_cur_slice->pu4_wts_ofsts_mat;
+
     if(ps_pps->u1_wted_pred_flag)
     {
         i4_error_code = ih264d_parse_pred_weight_table(ps_slice, ps_bitstrm);
@@ -1612,7 +1614,6 @@ static WORD32 imvcd_parse_pslice(mvc_dec_ctxt_t *ps_mvcd_ctxt)
         ps_view_ctxt->ps_cur_slice->u2_log2Y_crwd = 0;
     }
 
-    ps_view_ctxt->pu4_wt_ofsts = ps_view_ctxt->pu4_wts_ofsts_mat;
     ps_view_ctxt->ps_parse_cur_slice->u2_log2Y_crwd = ps_view_ctxt->ps_cur_slice->u2_log2Y_crwd;
 
     if(ps_slice->u1_nal_ref_idc != 0)
@@ -1782,6 +1783,8 @@ static WORD32 imvcd_parse_bslice(mvc_dec_ctxt_t *ps_mvcd_ctxt)
 
     imvcd_init_ref_idx_to_ref_buf_map(ps_mvcd_ctxt);
 
+    ps_view_ctxt->pu4_wt_ofsts = ps_view_ctxt->ps_parse_cur_slice->pu4_wts_ofsts_mat;
+
     if(ps_pps->u1_wted_bipred_idc == 1)
     {
         i4_error_code = ih264d_parse_pred_weight_table(ps_slice, ps_bitstrm);
@@ -1792,14 +1795,11 @@ static WORD32 imvcd_parse_bslice(mvc_dec_ctxt_t *ps_mvcd_ctxt)
         }
 
         ih264d_form_pred_weight_matrix(ps_view_ctxt);
-
-        ps_view_ctxt->pu4_wt_ofsts = ps_view_ctxt->pu4_wts_ofsts_mat;
     }
     else if(ps_pps->u1_wted_bipred_idc == 2)
     {
         /* Implicit Weighted prediction */
         ps_slice->u2_log2Y_crwd = 0x0505;
-        ps_view_ctxt->pu4_wt_ofsts = ps_view_ctxt->pu4_wts_ofsts_mat;
 
         ih264d_get_implicit_weights(ps_view_ctxt);
     }

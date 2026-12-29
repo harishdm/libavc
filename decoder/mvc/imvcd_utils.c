@@ -834,6 +834,14 @@ WORD32 imvcd_allocate_dynamic_bufs(mvc_dec_ctxt_t *ps_mvcd_ctxt)
     pu1_buf = (UWORD8 *) ps_view_ctxt->ps_dec_slice_buf;
     pu1_buf += sizeof(dec_slice_struct_t) * MAX_SLICE_BUF_ENTRIES;
     ps_view_ctxt->pv_map_ref_idx_to_poc_buf = (void *) pu1_buf;
+    {
+        UWORD32 u4_idx;
+        for(u4_idx = 0; u4_idx < MAX_SLICE_BUF_ENTRIES; u4_idx++)
+        {
+            ps_view_ctxt->ps_dec_slice_buf[u4_idx].pu4_wts_ofsts_mat =
+                ps_view_ctxt->pu4_wts_ofsts_mat;
+        }
+    }
 
     /* Allocate memory for packed pred info */
     i4_num_entries = u4_total_mbs;

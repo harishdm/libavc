@@ -100,7 +100,7 @@ void ih264d_form_pred_weight_matrix(dec_struct_t *ps_dec)
     uc_num_ref_idx_l0_active = ps_cur_slice->u1_num_ref_idx_lx_active[0];
     uc_num_ref_idx_l1_active = ps_cur_slice->u1_num_ref_idx_lx_active[1];
 
-    pu4_mat_iwt_ofst = ps_dec->pu4_wts_ofsts_mat;
+    pu4_mat_iwt_ofst = ps_dec->pu4_wt_ofsts;
 
     if(ps_cur_slice->u1_slice_type == B_SLICE)
     {
@@ -732,7 +732,7 @@ WORD32 ih264d_start_of_pic(dec_struct_t *ps_dec,
 
     ps_dec->u4_deblk_mb_x = 0;
     ps_dec->u4_deblk_mb_y = 0;
-    ps_dec->pu4_wt_ofsts = ps_dec->pu4_wts_ofsts_mat;
+    ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
 
     ps_dec->u4_first_slice_in_pic = 0;
     H264_MUTEX_UNLOCK(&ps_dec->process_disp_mutex);
@@ -1854,6 +1854,8 @@ WORD32 ih264d_parse_decode_slice(UWORD8 u1_is_idr_slice,
         pu1_buf += size * (ps_dec->u2_cur_slice_num & SLICE_BUF_IDX_MASK);
         ps_dec->ps_parse_cur_slice->ppv_map_ref_idx_to_poc = ( void *)pu1_buf;
     }
+
+    ps_dec->pu4_wt_ofsts = ps_dec->ps_parse_cur_slice->pu4_wts_ofsts_mat;
 
     if(ps_dec->u1_separate_parse)
     {
