@@ -143,6 +143,9 @@ void irc_change_frm_rate_for_bit_alloc(rate_control_handle ps_rate_control_api,
 void irc_change_init_qp(rate_control_handle ps_rate_control_api,
                         UWORD8 *init_qp);
 
+void irc_change_init_qp_uncoded(rate_control_handle ps_rate_control_api,
+                                UWORD8 *pu1_init_qp);
+
 WORD32 irc_change_peak_bit_rate(rate_control_handle ps_rate_control_api,
                                 UWORD32 *u4_peak_bit_rate);
 

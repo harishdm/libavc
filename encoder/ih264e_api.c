@@ -2366,52 +2366,54 @@ IH264E_ERROR_T ih264e_codec_update_config(codec_t *ps_codec,
     {
         /* temp var */
         UWORD32 u4_src_ticks, u4_tgt_ticks;
-
-        u4_src_ticks = ih264e_frame_time_get_src_ticks(
-                        ps_codec->s_rate_control.pps_frame_time);
-
-        u4_tgt_ticks = ih264e_frame_time_get_tgt_ticks(
-                        ps_codec->s_rate_control.pps_frame_time);
+        UWORD32 u4_src_changed = (ps_codec->s_cfg.u4_src_frame_rate
+                        != ps_cfg->u4_src_frame_rate * 1000);
+        UWORD32 u4_tgt_changed = (ps_codec->s_cfg.u4_tgt_frame_rate
+                        != ps_cfg->u4_tgt_frame_rate * 1000);
 
         /* Change frame rate */
-        if (ps_codec->s_cfg.u4_src_frame_rate
-                        != ps_cfg->u4_src_frame_rate * 1000)
+        if (u4_src_changed)
         {
             ps_codec->s_cfg.u4_src_frame_rate = ps_cfg->u4_src_frame_rate
                             * 1000;
 
-            ih264e_frame_time_update_src_frame_rate(
-                            ps_codec->s_rate_control.pps_frame_time,
+            ih264e_init_pd_frm_rate(
+                            ps_codec->s_rate_control.pps_pd_frm_rate,
                             ps_codec->s_cfg.u4_src_frame_rate);
 
             ih264_time_stamp_update_frame_rate(
                             ps_codec->s_rate_control.pps_time_stamp,
                             ps_codec->s_cfg.u4_src_frame_rate);
-
-            irc_change_frame_rate(ps_codec->s_rate_control.pps_rate_control_api,
-                                  ps_codec->s_cfg.u4_src_frame_rate,
-                                  u4_src_ticks, u4_tgt_ticks);
         }
 
-        if (ps_codec->s_cfg.u4_tgt_frame_rate
-                        != ps_cfg->u4_tgt_frame_rate * 1000)
+        if (u4_tgt_changed)
         {
             ps_codec->s_cfg.u4_tgt_frame_rate = ps_cfg->u4_tgt_frame_rate
                             * 1000;
+        }
 
-            ih264e_frame_time_update_tgt_frame_rate(
-                            ps_codec->s_rate_control.pps_frame_time,
-                            ps_codec->s_cfg.u4_tgt_frame_rate);
+        if (u4_src_changed || u4_tgt_changed)
+        {
+            ih264e_init_frame_time(ps_codec->s_rate_control.pps_frame_time,
+                                   ps_codec->s_cfg.u4_src_frame_rate,
+                                   ps_codec->s_cfg.u4_tgt_frame_rate);
+
+            u4_src_ticks = ih264e_frame_time_get_src_ticks(
+                            ps_codec->s_rate_control.pps_frame_time);
+            u4_tgt_ticks = ih264e_frame_time_get_tgt_ticks(
+                            ps_codec->s_rate_control.pps_frame_time);
 
             irc_change_frame_rate(ps_codec->s_rate_control.pps_rate_control_api,
                                   ps_codec->s_cfg.u4_src_frame_rate,
                                   u4_src_ticks, u4_tgt_ticks);
 
-            irc_change_frm_rate_for_bit_alloc(
-                            ps_codec->s_rate_control.pps_rate_control_api,
-                            ps_codec->s_cfg.u4_tgt_frame_rate);
+            if (u4_tgt_changed)
+            {
+                irc_change_frm_rate_for_bit_alloc(
+                                ps_codec->s_rate_control.pps_rate_control_api,
+                                ps_codec->s_cfg.u4_tgt_frame_rate);
+            }
         }
-
     }
     else if (ps_cfg->e_cmd == IVE_CMD_CTL_SET_BITRATE)
     {
@@ -2530,8 +2532,9 @@ IH264E_ERROR_T ih264e_codec_update_config(codec_t *ps_codec,
         au1_init_qp[1] = gau1_h264_to_mpeg2_qmap[ps_codec->s_cfg.u4_p_qp];
         au1_init_qp[2] = gau1_h264_to_mpeg2_qmap[ps_codec->s_cfg.u4_b_qp];
 
-        irc_change_init_qp(ps_codec->s_rate_control.pps_rate_control_api,
-                           au1_init_qp);
+        irc_change_init_qp_uncoded(
+                        ps_codec->s_rate_control.pps_rate_control_api,
+                        au1_init_qp);
 
         au1_min_max_qp[2 * I_PIC] =
                         gau1_h264_to_mpeg2_qmap[ps_codec->s_cfg.u4_i_qp_min];

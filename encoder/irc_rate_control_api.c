@@ -684,10 +684,14 @@ UWORD8 irc_get_frame_level_qp(rate_control_api_t *ps_rate_control_api,
                 lo_dev_qp = GET_LO_DEV_QP(prev_qp);
                 lo_dev_qp = MIN(lo_dev_qp, prev_qp - 2);
                 lo_dev_qp = MAX(lo_dev_qp, ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1)]);
+                lo_dev_qp = MIN(lo_dev_qp,
+                                ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1) + 1]);
 
                 hi_dev_qp = GET_HI_DEV_QP(prev_qp);
                 hi_dev_qp = MAX(hi_dev_qp, prev_qp + 2);
                 hi_dev_qp = MIN(hi_dev_qp, ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1) + 1]);
+                hi_dev_qp = MAX(hi_dev_qp,
+                                ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1)]);
 
                 u1_frame_qp = (UWORD8)CLIP_QP((WORD32)u1_frame_qp, hi_dev_qp , lo_dev_qp);
 
@@ -1413,16 +1417,40 @@ void irc_change_init_qp(rate_control_api_t *ps_rate_control_api,
     }
 }
 
+void irc_change_init_qp_uncoded(rate_control_api_t *ps_rate_control_api,
+                                UWORD8 *pu1_init_qp)
+{
+    WORD32 i;
+    for(i = 0; i < MAX_PIC_TYPE; i++)
+    {
+        if(ps_rate_control_api->e_rc_type == CONST_QP ||
+           (!ps_rate_control_api->au1_is_first_frm_coded[i] &&
+            !ps_rate_control_api->u1_scd_detected))
+        {
+            ps_rate_control_api->au1_init_qp[i] = pu1_init_qp[i];
+            ps_rate_control_api->au1_prev_frm_qp[i] = pu1_init_qp[i];
+        }
+    }
+}
+
 void irc_change_min_max_qp(rate_control_api_t *ps_rate_control_api,
                            UWORD8 *pu1_min_max_qp)
 {
     WORD32 i;
     for(i = 0; i < MAX_PIC_TYPE; i++)
     {
-        ps_rate_control_api->au1_min_max_qp[(i << 1)] =
-                        pu1_min_max_qp[(i << 1)];
-        ps_rate_control_api->au1_min_max_qp[(i << 1) + 1] = pu1_min_max_qp[(i
-                        << 1) + 1];
+        UWORD8 u1_min = pu1_min_max_qp[(i << 1)];
+        UWORD8 u1_max = pu1_min_max_qp[(i << 1) + 1];
+        ps_rate_control_api->au1_min_max_qp[(i << 1)] = u1_min;
+        ps_rate_control_api->au1_min_max_qp[(i << 1) + 1] = u1_max;
+        if(ps_rate_control_api->au1_prev_frm_qp[i] < u1_min)
+        {
+            ps_rate_control_api->au1_prev_frm_qp[i] = u1_min;
+        }
+        else if(ps_rate_control_api->au1_prev_frm_qp[i] > u1_max)
+        {
+            ps_rate_control_api->au1_prev_frm_qp[i] = u1_max;
+        }
     }
 }
 
