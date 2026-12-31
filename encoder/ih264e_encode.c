@@ -598,6 +598,10 @@ WORD32 ih264e_encode(iv_obj_t *ps_codec_obj, void *pv_api_ip, void *pv_api_op)
     ps_video_encode_op->s_ive_op.output_present  = 0;
     ps_video_encode_op->s_ive_op.dump_recon = 0;
     ps_video_encode_op->s_ive_op.u4_encoded_frame_type = IV_NA_FRAME;
+    if (ps_video_encode_op->s_ive_op.u4_size >= sizeof(ih264e_video_encode_op_t))
+    {
+        ps_video_encode_op->u4_avg_qp = 0;
+    }
     /* By default set the current input buffer as the buffer to be freed */
     /* This will later be updated to the actual input that gets encoded */
     ps_video_encode_op->s_ive_op.s_inp_buf = ps_video_encode_ip->s_ive_ip.s_inp_buf;
@@ -1247,6 +1251,11 @@ WORD32 ih264e_encode(iv_obj_t *ps_codec_obj, void *pv_api_ip, void *pv_api_op)
                             ((error_status == IH264E_BITSTREAM_BUFFER_OVERFLOW) ?
                                             IVE_UNSUPPORTEDPARAM : IVE_FATALERROR),
                             ps_video_encode_op->s_ive_op.u4_error_code, IV_FAIL);
+
+        if (ps_video_encode_op->s_ive_op.u4_size >= sizeof(ih264e_video_encode_op_t))
+        {
+            ps_video_encode_op->u4_avg_qp = ps_codec->u4_frame_qp;
+        }
     }
     else
     {

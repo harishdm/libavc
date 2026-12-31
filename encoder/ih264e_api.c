@@ -827,7 +827,8 @@ static IV_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle,
                 return (IV_FAIL);
             }
 
-            if (ps_op->s_ive_op.u4_size != sizeof(ih264e_video_encode_op_t))
+            if ((ps_op->s_ive_op.u4_size != sizeof(ih264e_video_encode_op_t)) &&
+                (ps_op->s_ive_op.u4_size != sizeof(ive_video_encode_op_t)))
             {
                 ps_op->s_ive_op.u4_error_code |= 1 << IVE_UNSUPPORTEDPARAM;
                 ps_op->s_ive_op.u4_error_code |=

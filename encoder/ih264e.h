@@ -452,6 +452,9 @@ typedef struct
 typedef struct
 {
     ive_video_encode_op_t s_ive_op;
+
+    /** Average QP of the encoded frame (0 when output_present == 0) */
+    UWORD32 u4_avg_qp;
 }ih264e_video_encode_op_t;
 
 /*****************************************************************************/
