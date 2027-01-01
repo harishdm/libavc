@@ -96,16 +96,15 @@ void ih264_deblk_chroma_vert_bslt4_avx2(UWORD8 *pu1_src,
     WORD32 alpha_cbcr = (alpha_cr << 16) + alpha_cb;
     WORD32 beta_cbcr = (beta_cr << 16) + beta_cb;
     __m128i linea, lineb, linec, lined, linee, linef, lineg, lineh;
-    __m256i lineab, linecd, lineef, linegh, lineae, linebf, linecg, linedh;
+    __m256i lineae, linecg;
     __m256i temp1, temp2, temp3, temp4;
-    __m256i t1,t3, t2,t4,pq0_uv_32x8,pq1_uv_32x8,tmp1,tmp2,p0_uv_8x32,q0_uv_8x32;
-
-    __m256i pq0_uv_8x32, pq1_uv_8x32, p1_uv_8x32,pq0_uv_8x32_1,pq0_uv_8x32_2;
-    __m256i flag_bs, flag1, flag2;
+    __m256i t1, t3, t2, t4, pq0_uv_32x8, pq1_uv_32x8, tmp1, tmp2;
+    __m256i pq0_uv_8x32, pq0_uv_8x32_1, pq0_uv_8x32_2;
+    __m256i flag_bs, flag1;
     __m256i diff, diff1, alpha_cbcr_32x8, beta_cbcr_32x8, in_macro;
     __m256i zero = _mm256_setzero_si256();
     __m256i C0_uv_8x32;
-    __m256i p0_uv_8x32_1, p0_uv_8x32_2, q0_uv_8x32_1, q0_uv_8x32_2,p0_uv_32x8_1,q0_uv_32x8_1;
+    __m256i p0_uv_8x32_1, q0_uv_8x32_1;
 
     u1_Bs0 = (u4_bs >> 24) & 0xff;
     u1_Bs1 = (u4_bs >> 16) & 0xff;
@@ -119,16 +118,15 @@ void ih264_deblk_chroma_vert_bslt4_avx2(UWORD8 *pu1_src,
     flag_bs = _mm256_cmpeq_epi8(flag_bs, zero); //Set flag to 1s and 0s
     flag_bs = _mm256_xor_si256(flag_bs, _mm256_set1_epi8(0xFF)); //Invert for required mask
 
-    /* Load and transpose the pixel values */
-    lineab =  _mm256_loadu2_m128i((__m128i *)(pu1_src_uv - 4 + src_strd), (__m128i *)(pu1_src_uv - 4));
-    linecd =  _mm256_loadu2_m128i((__m128i *)(pu1_src_uv - 4 + 3 * src_strd), (__m128i *)(pu1_src_uv - 4 + 2 * src_strd));
-    lineef =  _mm256_loadu2_m128i((__m128i *)(pu1_src_uv - 4 + 5 * src_strd), (__m128i *)(pu1_src_uv - 4 + 4 * src_strd));
-    linegh =  _mm256_loadu2_m128i((__m128i *)(pu1_src_uv - 4 + 7 * src_strd), (__m128i *)(pu1_src_uv - 4 + 6 * src_strd));
-
-    temp1 = _mm256_unpacklo_epi64(lineab, zero);  //a0 -- a7  000.. b0..b7 000
-    temp2 = _mm256_unpacklo_epi64(linecd, zero);
-    temp3 = _mm256_unpacklo_epi64(lineef, zero);  //e0 -- e7  000.. f0..f7 000
-    temp4 = _mm256_unpacklo_epi64(linegh, zero);
+    /* Load 8 bytes per row and transpose the pixel values */
+    temp1 = _mm256_set_m128i(_mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4 + src_strd)),
+                             _mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4)));
+    temp2 = _mm256_set_m128i(_mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4 + 3 * src_strd)),
+                             _mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4 + 2 * src_strd)));
+    temp3 = _mm256_set_m128i(_mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4 + 5 * src_strd)),
+                             _mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4 + 4 * src_strd)));
+    temp4 = _mm256_set_m128i(_mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4 + 7 * src_strd)),
+                             _mm_loadl_epi64((const __m128i *)(pu1_src_uv - 4 + 6 * src_strd)));
 
     temp1 = _mm256_unpacklo_epi16(temp1, temp2);  //a0 a1 c0 c1 --  a6 a7 c6 c7 b0 b1 d0 d1.. b6 b7 d6 d7
     temp2 = _mm256_unpacklo_epi16(temp3, temp4);  //e0 e1 g0 g1                f0 f1 h0 h1
@@ -173,14 +171,14 @@ void ih264_deblk_chroma_vert_bslt4_avx2(UWORD8 *pu1_src,
     in_macro = _mm256_srai_epi16(diff, 3);
 
 
-    C0_uv_8x32 = _mm256_set_epi16(pu1_cliptab_cr[u1_Bs1], pu1_cliptab_cb[u1_Bs1],
-                               pu1_cliptab_cr[u1_Bs1], pu1_cliptab_cb[u1_Bs1],
-                               pu1_cliptab_cr[u1_Bs0], pu1_cliptab_cb[u1_Bs0],
-                               pu1_cliptab_cr[u1_Bs0], pu1_cliptab_cb[u1_Bs0],
-                               pu1_cliptab_cr[u1_Bs3], pu1_cliptab_cb[u1_Bs3],
-                               pu1_cliptab_cr[u1_Bs3], pu1_cliptab_cb[u1_Bs3],
-                               pu1_cliptab_cr[u1_Bs2], pu1_cliptab_cb[u1_Bs2],
-                               pu1_cliptab_cr[u1_Bs2], pu1_cliptab_cb[u1_Bs2]);
+    C0_uv_8x32 = _mm256_set_epi16(pu1_cliptab_cr[u1_Bs3], pu1_cliptab_cb[u1_Bs3],
+                                  pu1_cliptab_cr[u1_Bs3], pu1_cliptab_cb[u1_Bs3],
+                                  pu1_cliptab_cr[u1_Bs2], pu1_cliptab_cb[u1_Bs2],
+                                  pu1_cliptab_cr[u1_Bs2], pu1_cliptab_cb[u1_Bs2],
+                                  pu1_cliptab_cr[u1_Bs1], pu1_cliptab_cb[u1_Bs1],
+                                  pu1_cliptab_cr[u1_Bs1], pu1_cliptab_cb[u1_Bs1],
+                                  pu1_cliptab_cr[u1_Bs0], pu1_cliptab_cb[u1_Bs0],
+                                  pu1_cliptab_cr[u1_Bs0], pu1_cliptab_cb[u1_Bs0]);
 
     C0_uv_8x32 = _mm256_add_epi16(C0_uv_8x32, _mm256_set1_epi16(1));
 
@@ -284,19 +282,19 @@ void ih264_deblk_chroma_horz_bslt4_avx2 (UWORD8 *pu1_src,
                                          const UWORD8 *pu1_cliptab_cr)
 {
     UWORD8 *pu1_src_uv = pu1_src; /* Pointer to the src sample q0 of plane U*/
-    WORD16 i16_posP1, i16_posP0, i16_posQ1;
+    WORD32 i16_posP1, i16_posP0, i16_posQ1;
     UWORD8 u1_Bs0, u1_Bs1, u1_Bs2, u1_Bs3;
 
     UWORD8 *pu1_HorzPixelUV; /*! < Pointer to the first pixel of the boundary */
     WORD32 alpha_cbcr = (alpha_cr << 16) + alpha_cb;
     WORD32 beta_cbcr = (beta_cr << 16) + beta_cb;
-    __m256i p0q0_uv_32x8,p1q1_uv_32x8;
-    __m256i temp1,temp2,temp3,temp4;
-    __m256i flag_bs, flag1, flag2;
+    __m256i p0q0_uv_32x8, p1q1_uv_32x8;
+    __m256i temp1, temp2, temp3, temp4;
+    __m256i flag_bs, flag1;
     __m256i diff, diff1, alpha_cbcr_32x8, beta_cbcr_32x8, in_macro;
     __m256i zero = _mm256_setzero_si256();
     __m256i C0_uv_8x32;
-    __m256i p0q0_uv_8x32_1, p0q0_uv_8x32_2,res1,res2,p0_uv_8x32_1,q0_uv_8x32_1;
+    __m256i p0q0_uv_8x32_1, p0q0_uv_8x32_2, res1, res2, p0_uv_8x32_1, q0_uv_8x32_1;
 
     pu1_HorzPixelUV = pu1_src_uv - (src_strd << 1);
 

@@ -93,183 +93,103 @@ void ih264_deblk_luma_horz_bslt4_avx2(UWORD8 *pu1_src,
                                        UWORD32 u4_bs,
                                        const UWORD8 *pu1_cliptab)
 {
-
-    WORD16 i16_posP2, i16_posP1, i16_posP0, i16_posQ1, i16_posQ2;
-    UWORD8 *pu1_HorzPixel;
-    __m256i zero = _mm256_setzero_si256();
-    __m128i zero_128 = _mm_setzero_si128();
-    __m128i Alpha_8x16,bs_flag_16x8b, C0_16x8, C0_8x16, C0_hi_8x16;
-    __m256i Beta_8x32,in_macro_32x8,in_macro_1,in_macro_2,flag1_32x8,flag2_32x8;
-    __m256i C_8x32,C0_8x32_res,temp1,temp2,temp3,temp4,res1,res2,q0p1_32x8,p0q1_32x8;
-    __m128i p0_16x8,q0_16x8,temp1_128,temp2_128,flag1_16x8_128;
-    __m256i const_val4_8x32,p0q0_32x8,p1q1_32x8,p2q2_32x8,q0p0_32x8;
-    UWORD8 u1_Bs0, u1_Bs1, u1_Bs2, u1_Bs3;
+    WORD32 pos_p2, pos_p1, pos_p0, pos_q1, pos_q2;
+    UWORD8 *pu1_horz_pixel;
+    UWORD8 u1_bs0, u1_bs1, u1_bs2, u1_bs3;
     UWORD8 clip0, clip1, clip2, clip3;
+    __m256i zero = _mm256_setzero_si256();
+    __m256i alpha_16, beta_16, bs_16, bs_mask_16, tc0_16, neg_tc0_16, tc_16, neg_tc_16;
+    __m256i p0_16, p1_16, p2_16, q0_16, q1_16, q2_16;
+    __m256i cond_p0q0, cond_p1p0, cond_q1q0, filt_mask, ap_mask, aq_mask;
+    __m256i delta_16, p0_new_16, q0_new_16, p0q0_new;
+    __m256i avg_p0q0, dp1_16, dq1_16, p1_new_16, q1_new_16, p1q1_new;
 
-    pu1_HorzPixel = pu1_src - (src_strd << 2);
+    pu1_horz_pixel = pu1_src - (src_strd << 2);
 
-    i16_posQ1 = src_strd;
-    i16_posQ2 = X2(src_strd);
-    i16_posP0 = X3(src_strd);
-    i16_posP1 = X2(src_strd);
-    i16_posP2 = src_strd;
+    pos_q1 = src_strd;
+    pos_q2 = X2(src_strd);
+    pos_p0 = X3(src_strd);
+    pos_p1 = X2(src_strd);
+    pos_p2 = src_strd;
 
-    p0q0_32x8 = _mm256_loadu2_m128i((__m128i *)(pu1_src), (__m128i *)(pu1_HorzPixel + i16_posP0)); //lower -p0 higher-q0
-    p1q1_32x8 = _mm256_loadu2_m128i((__m128i *)(pu1_src + i16_posQ1), (__m128i *)(pu1_HorzPixel + i16_posP1)); //l= p1, h=q1
-    p2q2_32x8 = _mm256_loadu2_m128i((__m128i *)(pu1_src + i16_posQ2), (__m128i *)(pu1_HorzPixel + i16_posP2));
+    p0_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)(pu1_horz_pixel + pos_p0)));
+    p1_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)(pu1_horz_pixel + pos_p1)));
+    p2_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)(pu1_horz_pixel + pos_p2)));
+    q0_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)(pu1_src)));
+    q1_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)(pu1_src + pos_q1)));
+    q2_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)(pu1_src + pos_q2)));
 
-    u1_Bs0 = (u4_bs >> 24) & 0xff;
-    u1_Bs1 = (u4_bs >> 16) & 0xff;
-    u1_Bs2 = (u4_bs >> 8) & 0xff;
-    u1_Bs3 = (u4_bs >> 0) & 0xff;
-    clip0 = pu1_cliptab[u1_Bs0];
-    clip1 = pu1_cliptab[u1_Bs1];
-    clip2 = pu1_cliptab[u1_Bs2];
-    clip3 = pu1_cliptab[u1_Bs3];
+    u1_bs0 = (u4_bs >> 24) & 0xff;
+    u1_bs1 = (u4_bs >> 16) & 0xff;
+    u1_bs2 = (u4_bs >> 8) & 0xff;
+    u1_bs3 = (u4_bs >> 0) & 0xff;
+    clip0 = pu1_cliptab[u1_bs0];
+    clip1 = pu1_cliptab[u1_bs1];
+    clip2 = pu1_cliptab[u1_bs2];
+    clip3 = pu1_cliptab[u1_bs3];
 
-    Alpha_8x16 = _mm_set1_epi16(alpha);
-    Beta_8x32 = _mm256_set1_epi16(beta);
+    alpha_16 = _mm256_set1_epi16((WORD16)alpha);
+    beta_16 = _mm256_set1_epi16((WORD16)beta);
 
-    bs_flag_16x8b = _mm_set_epi8(u1_Bs3, u1_Bs3, u1_Bs3, u1_Bs3,
-                                   u1_Bs2, u1_Bs2, u1_Bs2, u1_Bs2,
-				                   u1_Bs1, u1_Bs1, u1_Bs1, u1_Bs1,
-                                   u1_Bs0, u1_Bs0, u1_Bs0, u1_Bs0);
+    bs_16 = _mm256_set_epi16(u1_bs3, u1_bs3, u1_bs3, u1_bs3,
+                             u1_bs2, u1_bs2, u1_bs2, u1_bs2,
+                             u1_bs1, u1_bs1, u1_bs1, u1_bs1,
+                             u1_bs0, u1_bs0, u1_bs0, u1_bs0);
+    bs_mask_16 = _mm256_cmpgt_epi16(bs_16, zero);
 
-    C0_16x8 = _mm_set_epi8(clip3, clip3, clip3, clip3, clip2, clip2, clip2,
-                           clip2, clip1, clip1, clip1, clip1, clip0, clip0,
-                           clip0, clip0);
+    tc0_16 = _mm256_set_epi16(clip3, clip3, clip3, clip3,
+                              clip2, clip2, clip2, clip2,
+                              clip1, clip1, clip1, clip1,
+                              clip0, clip0, clip0, clip0);
 
-    bs_flag_16x8b = _mm_cmpeq_epi8(bs_flag_16x8b, zero_128);
-    bs_flag_16x8b = _mm_xor_si128(bs_flag_16x8b, _mm_set1_epi8(0xFF)); //Invert for required mask
-    C0_8x16 = _mm_unpacklo_epi8(C0_16x8, zero_128);
-    C0_hi_8x16 = _mm_unpackhi_epi8(C0_16x8, zero_128);
-    C0_8x32_res = _mm256_set_m128i(C0_hi_8x16,C0_8x16);
+    /* Filter decision: (bs != 0) && (|p0 - q0| < alpha) && (|p1 - p0| < beta) && (|q1 - q0| < beta) */
+    cond_p0q0 = _mm256_cmpgt_epi16(alpha_16, _mm256_abs_epi16(_mm256_sub_epi16(p0_16, q0_16)));
+    cond_p1p0 = _mm256_cmpgt_epi16(beta_16, _mm256_abs_epi16(_mm256_sub_epi16(p1_16, p0_16)));
+    cond_q1q0 = _mm256_cmpgt_epi16(beta_16, _mm256_abs_epi16(_mm256_sub_epi16(q1_16, q0_16)));
+    filt_mask = _mm256_and_si256(_mm256_and_si256(bs_mask_16, cond_p0q0),
+                                 _mm256_and_si256(cond_p1p0, cond_q1q0));
 
-    //Cond1 (ABS(p0 - q0) < alpha)
-    p0_16x8 = _mm256_castsi256_si128(p0q0_32x8);
-    q0p0_32x8 = _mm256_permute2x128_si256(p0q0_32x8, p0q0_32x8, 0x1);
-    q0_16x8   = _mm256_castsi256_si128(p0q0_32x8);
-    temp1_128 = _mm_subs_epu8(q0_16x8, p0_16x8);
-    temp2_128 = _mm_subs_epu8(p0_16x8, q0_16x8);
-    temp1_128 = _mm_add_epi8(temp1_128, temp2_128);
+    /* a_p = (|p2 - p0| < beta), a_q = (|q2 - q0| < beta); masks are -1 when true, 0 when false */
+    ap_mask = _mm256_cmpgt_epi16(beta_16, _mm256_abs_epi16(_mm256_sub_epi16(p2_16, p0_16)));
+    aq_mask = _mm256_cmpgt_epi16(beta_16, _mm256_abs_epi16(_mm256_sub_epi16(q2_16, q0_16)));
 
-    temp2_128 = _mm_unpacklo_epi8(temp1_128, zero_128);
-    temp1_128 = _mm_unpackhi_epi8(temp1_128, zero_128);
+    /* tc = tc0 + (a_p < beta) + (a_q < beta) */
+    tc_16 = _mm256_sub_epi16(_mm256_sub_epi16(tc0_16, ap_mask), aq_mask);
+    neg_tc_16 = _mm256_sub_epi16(zero, tc_16);
 
-    temp2_128 = _mm_cmpgt_epi16(Alpha_8x16, temp2_128);
-    temp1_128 = _mm_cmpgt_epi16(Alpha_8x16, temp1_128);
-    flag1_16x8_128 = _mm_packs_epi16(temp2_128, temp1_128);
-    flag1_16x8_128 = _mm_and_si128(flag1_16x8_128, bs_flag_16x8b);
+    /* delta = CLIP3(-tc, tc, (((q0 - p0) << 2) + (p1 - q1) + 4) >> 3) */
+    delta_16 = _mm256_slli_epi16(_mm256_sub_epi16(q0_16, p0_16), 2);
+    delta_16 = _mm256_add_epi16(delta_16, _mm256_sub_epi16(p1_16, q1_16));
+    delta_16 = _mm256_srai_epi16(_mm256_add_epi16(delta_16, _mm256_set1_epi16(4)), 3);
+    delta_16 = _mm256_min_epi16(tc_16, _mm256_max_epi16(neg_tc_16, delta_16));
+    delta_16 = _mm256_and_si256(delta_16, filt_mask);
 
-    flag1_32x8  = _mm256_set_m128i(flag1_16x8_128,flag1_16x8_128);
+    /* p0' = CLIP_U8(p0 + delta), q0' = CLIP_U8(q0 - delta) */
+    p0_new_16 = _mm256_add_epi16(p0_16, delta_16);
+    q0_new_16 = _mm256_sub_epi16(q0_16, delta_16);
+    p0q0_new = _mm256_packus_epi16(p0_new_16, q0_new_16);
+    p0q0_new = _mm256_permute4x64_epi64(p0q0_new, 0xD8);
+    _mm256_storeu2_m128i((__m128i *)(pu1_src),
+                         (__m128i *)(pu1_horz_pixel + pos_p0), p0q0_new);
 
-    //Cond2 (ABS(q1 - q0) < beta) & Cond3 (ABS(p1 - p0) < beta)
-    temp1 = _mm256_subs_epu8(p0q0_32x8, p1q1_32x8);
-    temp2 = _mm256_subs_epu8(p1q1_32x8, p0q0_32x8);
-    temp1 = _mm256_add_epi8(temp1, temp2);
+    /* p1' and q1' filtering when filt_mask && ap_mask / aq_mask */
+    avg_p0q0 = _mm256_avg_epu16(p0_16, q0_16);
+    neg_tc0_16 = _mm256_sub_epi16(zero, tc0_16);
 
-    temp2 = _mm256_unpacklo_epi8(temp1, zero);
-    temp1 = _mm256_unpackhi_epi8(temp1, zero);
+    dp1_16 = _mm256_sub_epi16(_mm256_add_epi16(p2_16, avg_p0q0), _mm256_slli_epi16(p1_16, 1));
+    dp1_16 = _mm256_srai_epi16(dp1_16, 1);
+    dp1_16 = _mm256_min_epi16(tc0_16, _mm256_max_epi16(neg_tc0_16, dp1_16));
+    dp1_16 = _mm256_and_si256(dp1_16, _mm256_and_si256(filt_mask, ap_mask));
+    p1_new_16 = _mm256_add_epi16(p1_16, dp1_16);
 
-    temp2 = _mm256_cmpgt_epi16(Beta_8x32, temp2);
-    temp1 = _mm256_cmpgt_epi16(Beta_8x32, temp1);
+    dq1_16 = _mm256_sub_epi16(_mm256_add_epi16(q2_16, avg_p0q0), _mm256_slli_epi16(q1_16, 1));
+    dq1_16 = _mm256_srai_epi16(dq1_16, 1);
+    dq1_16 = _mm256_min_epi16(tc0_16, _mm256_max_epi16(neg_tc0_16, dq1_16));
+    dq1_16 = _mm256_and_si256(dq1_16, _mm256_and_si256(filt_mask, aq_mask));
+    q1_new_16 = _mm256_add_epi16(q1_16, dq1_16);
 
-    flag2_32x8 = _mm256_packs_epi16(temp2, temp1);
-
-    //!((ABS(p0 - q0) < alpha) || (ABS(q1 - q0) < beta) || (ABS(p1 - p0) < beta))
-    flag1_32x8 = _mm256_and_si256(flag1_32x8, flag2_32x8);
-
-   //(ABS(p2 - p0) < beta) & (ABS(q2 - q0) < beta)
-    temp1 = _mm256_subs_epu8(p0q0_32x8, p2q2_32x8);
-    temp2 = _mm256_subs_epu8(p2q2_32x8, p0q0_32x8);
-    temp1 = _mm256_add_epi8(temp1, temp2);
-
-    temp2 = _mm256_unpacklo_epi8(temp1, zero);
-    temp1 = _mm256_unpackhi_epi8(temp1, zero);
-    temp2 = _mm256_cmpgt_epi16(Beta_8x32, temp2);
-    temp1 = _mm256_cmpgt_epi16(Beta_8x32, temp1);
-
-    flag2_32x8 = _mm256_packs_epi16(temp2, temp1);
-    flag2_32x8 = _mm256_and_si256(flag1_32x8, flag2_32x8);
-
-    temp2 = _mm256_subs_epi16(zero, temp2);
-    temp1 = _mm256_subs_epi16(zero, temp1);
-
-    temp3 = _mm256_permute2x128_si256(temp2,temp1,0x20); // low adding
-    temp4 = _mm256_permute2x128_si256(temp2,temp1,0x31); //high adding
-    temp2 = _mm256_add_epi16(temp3,temp4);
-    C_8x32 = _mm256_add_epi16(C0_8x32_res, temp2);       //
-    const_val4_8x32 = _mm256_set1_epi16(4);
-
-    res1 = _mm256_permute4x64_epi64(q0p0_32x8, 0xD8);
-    res2 = _mm256_permute4x64_epi64(p1q1_32x8, 0xD8);
-
-    temp3 = _mm256_subs_epi16(_mm256_unpacklo_epi8(res1, zero),
-                              _mm256_unpackhi_epi8(res1, zero));
-    temp4 = _mm256_subs_epi16(_mm256_unpacklo_epi8(res2, zero),
-                              _mm256_unpackhi_epi8(res2, zero));
-
-    temp1 = _mm256_slli_epi16(temp3, 2);
-    temp1 = _mm256_add_epi16(temp1, temp4);
-    temp1 = _mm256_add_epi16(temp1, const_val4_8x32);
-    in_macro_32x8 = _mm256_srai_epi16(temp1, 3);
-
-    in_macro_32x8 = _mm256_min_epi16(C_8x32, in_macro_32x8); //CLIP3
-    C_8x32 = _mm256_subs_epi16(zero, C_8x32);
-    in_macro_32x8 = _mm256_max_epi16(C_8x32, in_macro_32x8); //CLIP3
-
-    temp3 = _mm256_unpacklo_epi8(res1, zero); //q0
-    temp4 = _mm256_unpackhi_epi8(res1, zero); //p0
-
-    temp1 = _mm256_add_epi16(temp4, in_macro_32x8);
-    temp2 = _mm256_sub_epi16(temp3, in_macro_32x8);
-
-    temp1 = _mm256_packus_epi16(temp2, temp1); // Suffle needed
-
-    temp1 = _mm256_and_si256(temp1, flag1_32x8); //q0 p0
-
-    temp2 = _mm256_and_si256(res1,
-                          _mm256_xor_si256(flag1_32x8, _mm256_set1_epi16(0xFFFF)));
-
-    temp1 = _mm256_add_epi8(temp1, temp2);
-    temp1 = _mm256_permute4x64_epi64(temp1, 0xD8);
-    _mm256_storeu2_m128i((__m128i *)(pu1_HorzPixel + i16_posP0),(__m128i *)(pu1_src),temp1);
-
-    //if(Ap < Beta) if(Aq < Beta)
-     temp1 = _mm256_avg_epu16(_mm256_unpacklo_epi8(res1, zero),
-                              _mm256_unpackhi_epi8(res1, zero));
-
-     temp2 = _mm256_slli_epi16(_mm256_unpacklo_epi8(p1q1_32x8, zero), 1);
-     temp3 = _mm256_subs_epi16(_mm256_unpacklo_epi8(p2q2_32x8, zero), temp2);
-
-     temp2 = _mm256_slli_epi16(_mm256_unpackhi_epi8(p1q1_32x8, zero), 1);
-     temp2 = _mm256_subs_epi16(_mm256_unpackhi_epi8(p2q2_32x8, zero), temp2);
-
-     temp4 = _mm256_permute2x128_si256(temp3, temp2, 0x20);     //p0 q0
-     temp3 = _mm256_permute2x128_si256(temp3, temp2, 0x31);
-     temp4 = _mm256_add_epi16(temp1, temp4); //p
-     in_macro_1  = _mm256_srai_epi16(temp4, 1);
-     temp3 = _mm256_add_epi16(temp1, temp3); //q
-     in_macro_2  = _mm256_srai_epi16(temp3, 1);
-
-     in_macro_1 = _mm256_min_epi16(C0_8x32_res, in_macro_1); //CLIP3
-     C0_8x32_res = _mm256_subs_epi16(zero, C0_8x32_res);
-     in_macro_1 = _mm256_max_epi16(C0_8x32_res, in_macro_1); //CLIP3
-
-     in_macro_2 = _mm256_max_epi16(C0_8x32_res, in_macro_2); //CLIP3
-     C0_8x32_res = _mm256_subs_epi16(zero, C0_8x32_res);
-     in_macro_2 = _mm256_min_epi16(C0_8x32_res, in_macro_2); //CLIP3
-
-     temp1 = _mm256_unpacklo_epi8(res2, zero);
-     temp2 = _mm256_unpackhi_epi8(res2, zero);
-
-     temp1 = _mm256_add_epi16(temp1, in_macro_1);
-     temp2 = _mm256_add_epi16(temp2, in_macro_2);
-     temp1 = _mm256_packus_epi16(temp1, temp2); // pl ph ql qh
-     temp1 = _mm256_and_si256(temp1, flag2_32x8);
-     temp2 = _mm256_and_si256(res2,_mm256_xor_si256(flag2_32x8, _mm256_set1_epi16(0xFFFF)));
-     temp1 = _mm256_add_epi8(temp1, temp2);
-     temp1 = _mm256_permute4x64_epi64(temp1, 0xD8);
-     _mm256_storeu2_m128i((__m128i *)(pu1_src + i16_posQ1),(__m128i *)(pu1_HorzPixel + i16_posP1),temp1);
-
+    p1q1_new = _mm256_packus_epi16(p1_new_16, q1_new_16);
+    p1q1_new = _mm256_permute4x64_epi64(p1q1_new, 0xD8);
+    _mm256_storeu2_m128i((__m128i *)(pu1_src + pos_q1),
+                         (__m128i *)(pu1_horz_pixel + pos_p1), p1q1_new);
 }

@@ -82,76 +82,56 @@ void ih264_weighted_bi_pred_luma_avx2(UWORD8 *pu1_src1,
                                        WORD32 ht,
                                        WORD32 wd)
 {
-
-    __m256i wt1_8x32b, wt2_8x32b;
-    __m256i ofst_8x32b, round_8x32b;
-    __m256i zero;
-    WORD32 ofst;
-    WORD32 round_val, shft;
-
-    zero = _mm256_set1_epi8(0);
+    WORD32 ofst, shft, wt_pair;
+    __m256i wt_12, ofst_32;
 
     wt1 = (WORD16)(wt1 & 0xffff);
     wt2 = (WORD16)(wt2 & 0xffff);
-    round_val = 1 << log_wd;
-    shft = log_wd + 1;
     ofst1 = (WORD8)(ofst1 & 0xff);
     ofst2 = (WORD8)(ofst2 & 0xff);
     ofst = (ofst1 + ofst2 + 1) >> 1;
+    shft = log_wd + 1;
+    ofst = (1 << log_wd) + (WORD32)((UWORD32)ofst << shft);
 
-    wt1_8x32b = _mm256_set1_epi16(wt1);
-    wt2_8x32b = _mm256_set1_epi16(wt2);
-    round_8x32b = _mm256_set1_epi16(round_val);
-    ofst_8x32b = _mm256_set1_epi16(ofst);
-
+    wt_pair = (WORD32)(((UWORD32)(UWORD16)wt1) | (((UWORD32)(UWORD16)wt2) << 16));
+    wt_12 = _mm256_set1_epi32(wt_pair);
+    ofst_32 = _mm256_set1_epi32(ofst);
 
     if(wd == 4)
     {
-        __m128i y1_2_16x8b, y1_3_16x8b;
-        __m128i y2_2_16x8b, y2_3_16x8b;
-
-        __m256i y1_02_32x8b,y1_13_32x8b,y2_02_32x8b,y2_13_32x8b,y1_0_32x8b,y2_0_32x8b,y1_0_8x32b,y2_1_8x32b,y2_0_8x32b;
-        __m128i y1_0_16x8b_128,y2_0_16x8b_128,y1_1_16x8b_128,y1_2_16x8b_128,y1_3_16x8b_128;
+        __m128i s1_0123, s2_0123, r01, r23;
+        __m256i s1_16, s2_16, p_lo, p_hi, res_lo, res_hi, res_16, res_8;
 
         do
         {
-            y1_02_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src1 + (src_strd1 << 1)), (__m128i *)(pu1_src1));
-            y1_13_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src1 + src_strd1 * 3), (__m128i *)(pu1_src1 + src_strd1));
+            s1_0123 = _mm_unpacklo_epi64(
+                _mm_unpacklo_epi32(loadu_32(pu1_src1), loadu_32(pu1_src1 + src_strd1)),
+                _mm_unpacklo_epi32(loadu_32(pu1_src1 + (src_strd1 << 1)),
+                                   loadu_32(pu1_src1 + src_strd1 * 3)));
+            s2_0123 = _mm_unpacklo_epi64(
+                _mm_unpacklo_epi32(loadu_32(pu1_src2), loadu_32(pu1_src2 + src_strd2)),
+                _mm_unpacklo_epi32(loadu_32(pu1_src2 + (src_strd2 << 1)),
+                                   loadu_32(pu1_src2 + src_strd2 * 3)));
 
-            y2_02_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src2 + (src_strd2 << 1)), (__m128i *)(pu1_src2));
-            y2_13_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src2 + src_strd2 * 3), (__m128i *)(pu1_src2 + src_strd2));
+            s1_16 = _mm256_cvtepu8_epi16(s1_0123);
+            s2_16 = _mm256_cvtepu8_epi16(s2_0123);
 
-            y1_02_32x8b = _mm256_unpacklo_epi64(y1_02_32x8b, zero);
-            y1_13_32x8b = _mm256_unpacklo_epi64(y1_13_32x8b, zero);
-            y2_02_32x8b = _mm256_unpacklo_epi64(y2_02_32x8b, zero);
-            y2_13_32x8b = _mm256_unpacklo_epi64(y2_13_32x8b, zero);
+            p_lo = _mm256_unpacklo_epi16(s1_16, s2_16); /* lo: row0, hi: row2 */
+            p_hi = _mm256_unpackhi_epi16(s1_16, s2_16); /* lo: row1, hi: row3 */
 
-            y1_0_32x8b = _mm256_unpacklo_epi32(y1_02_32x8b, y1_13_32x8b);
-            y2_0_32x8b = _mm256_unpacklo_epi32(y2_02_32x8b, y2_13_32x8b);
-            y1_0_16x8b_128 = _mm256_castsi256_si128(_mm256_permute4x64_epi64(y1_0_32x8b, 0xD8));
-            y2_0_16x8b_128 = _mm256_castsi256_si128(_mm256_permute4x64_epi64(y2_0_32x8b, 0xD8));
+            res_lo = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_lo, wt_12), ofst_32), shft);
+            res_hi = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_hi, wt_12), ofst_32), shft);
 
-            y1_0_8x32b = _mm256_cvtepu8_epi16(y1_0_16x8b_128); // 8 to 16
-            y2_0_8x32b = _mm256_cvtepu8_epi16(y2_0_16x8b_128);
+            res_16 = _mm256_packs_epi32(res_lo, res_hi); /* lo: row0,row1 | hi: row2,row3 */
+            res_8 = _mm256_packus_epi16(res_16, res_16);
 
-            y1_0_8x32b = _mm256_mullo_epi16(y1_0_8x32b, wt1_8x32b);
-            y2_0_8x32b = _mm256_mullo_epi16(y2_0_8x32b, wt2_8x32b);
+            r01 = _mm256_castsi256_si128(res_8);
+            r23 = _mm256_extracti128_si256(res_8, 1);
 
-            y1_0_8x32b = _mm256_adds_epi16(y1_0_8x32b, y2_0_8x32b);
-
-            y1_0_8x32b = _mm256_srai_epi16(y1_0_8x32b, shft);
-
-            y1_0_8x32b = _mm256_adds_epi16(ofst_8x32b, y1_0_8x32b);
-
-            y1_0_16x8b_128 = _mm256_castsi256_si128(_mm256_packus_epi16(y1_0_8x32b, y1_0_8x32b));
-            y1_2_16x8b_128 = _mm_srli_si128(y1_0_16x8b_128, 4);
-            y1_1_16x8b_128 = _mm_srli_si128(y1_0_16x8b_128, 8);
-            y1_3_16x8b_128 = _mm_srli_si128(y1_0_16x8b_128, 12);
-
-            *((WORD32 *)(pu1_dst)) = _mm_cvtsi128_si32(y1_0_16x8b_128);
-            *((WORD32 *)(pu1_dst + dst_strd)) = _mm_cvtsi128_si32(y1_1_16x8b_128);
-            *((WORD32 *)(pu1_dst + (dst_strd << 1))) = _mm_cvtsi128_si32(y1_2_16x8b_128);
-            *((WORD32 *)(pu1_dst + dst_strd * 3)) = _mm_cvtsi128_si32(y1_3_16x8b_128);
+            *((WORD32 *)(pu1_dst)) = _mm_cvtsi128_si32(r01);
+            *((WORD32 *)(pu1_dst + dst_strd)) = _mm_cvtsi128_si32(_mm_srli_si128(r01, 4));
+            *((WORD32 *)(pu1_dst + (dst_strd << 1))) = _mm_cvtsi128_si32(r23);
+            *((WORD32 *)(pu1_dst + dst_strd * 3)) = _mm_cvtsi128_si32(_mm_srli_si128(r23, 4));
 
             ht -= 4;
             pu1_src1 += src_strd1 << 2;
@@ -162,117 +142,65 @@ void ih264_weighted_bi_pred_luma_avx2(UWORD8 *pu1_src1,
     }
     else if(wd == 8)
     {
-        __m128i y1_0_16x8b_128,y2_0_16x8b_128,y1_2_16x8b_128,y1_1_16x8b_128,y1_3_16x8b_128;
-        __m256i y1_02_32x8b,y1_13_32x8b,y2_02_32x8b,y2_13_32x8b,y1_0_32x8b,y2_0_32x8b,y1_0_8x32b;
-        __m256i y1_1_8x32b,y2_0_8x32b,y2_1_8x32b;
+        __m128i s1_01, s2_01;
+        __m256i s1_16, s2_16, p_lo, p_hi, res_lo, res_hi, res_16, res_8;
 
         do
         {
+            s1_01 = _mm_unpacklo_epi64(_mm_loadl_epi64((const __m128i *)pu1_src1),
+                                       _mm_loadl_epi64((const __m128i *)(pu1_src1 + src_strd1)));
+            s2_01 = _mm_unpacklo_epi64(_mm_loadl_epi64((const __m128i *)pu1_src2),
+                                       _mm_loadl_epi64((const __m128i *)(pu1_src2 + src_strd2)));
 
-            y1_02_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src1 + (src_strd1 << 1)), (__m128i *)(pu1_src1));
-            y1_13_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src1 + src_strd1 * 3), (__m128i *)(pu1_src1 + src_strd1));
+            s1_16 = _mm256_cvtepu8_epi16(s1_01); /* lo: row0[0..7], hi: row1[0..7] */
+            s2_16 = _mm256_cvtepu8_epi16(s2_01);
 
-            y2_02_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src2 + (src_strd2 << 1)), (__m128i *)(pu1_src2));
-            y2_13_32x8b =  _mm256_loadu2_m128i((__m128i *)(pu1_src2 + src_strd2 * 3), (__m128i *)(pu1_src2 + src_strd2));
+            p_lo = _mm256_unpacklo_epi16(s1_16, s2_16); /* lo: row0[0..3], hi: row1[0..3] */
+            p_hi = _mm256_unpackhi_epi16(s1_16, s2_16); /* lo: row0[4..7], hi: row1[4..7] */
 
-            y1_02_32x8b = _mm256_unpacklo_epi64(y1_02_32x8b, zero);
-            y1_13_32x8b = _mm256_unpacklo_epi64(y1_13_32x8b, zero);
-            y2_02_32x8b = _mm256_unpacklo_epi64(y2_02_32x8b, zero);
-            y2_13_32x8b = _mm256_unpacklo_epi64(y2_13_32x8b, zero);
+            res_lo = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_lo, wt_12), ofst_32), shft);
+            res_hi = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_hi, wt_12), ofst_32), shft);
 
-            y1_0_32x8b = _mm256_unpacklo_epi64(y1_02_32x8b, y1_13_32x8b);
-            y2_0_32x8b = _mm256_unpacklo_epi64(y2_02_32x8b, y2_13_32x8b);
+            res_16 = _mm256_packs_epi32(res_lo, res_hi); /* lo: row0[0..7] | hi: row1[0..7] */
+            res_8 = _mm256_packus_epi16(res_16, res_16);
 
-            y1_0_8x32b = _mm256_cvtepu8_epi16(_mm256_castsi256_si128(y1_0_32x8b));
-            y1_0_16x8b_128 = _mm256_castsi256_si128(_mm256_permute2x128_si256(y1_0_32x8b,y1_0_32x8b,0x1));
-            y1_1_8x32b = _mm256_cvtepu8_epi16(y1_0_16x8b_128);
-
-            y2_0_8x32b = _mm256_cvtepu8_epi16(_mm256_castsi256_si128(y2_0_32x8b));
-            y2_0_16x8b_128 = _mm256_castsi256_si128(_mm256_permute2x128_si256(y2_0_32x8b,y2_0_32x8b,0x1));
-            y2_1_8x32b = _mm256_cvtepu8_epi16(y2_0_16x8b_128);
-
-
-            y1_0_8x32b = _mm256_mullo_epi16(y1_0_8x32b, wt1_8x32b);
-            y2_0_8x32b = _mm256_mullo_epi16(y2_0_8x32b, wt2_8x32b);
-            y1_1_8x32b = _mm256_mullo_epi16(y1_1_8x32b, wt1_8x32b);
-            y2_1_8x32b = _mm256_mullo_epi16(y2_1_8x32b, wt2_8x32b);
-
-            y1_0_8x32b = _mm256_adds_epi16(y1_0_8x32b, y2_0_8x32b);
-            y1_1_8x32b = _mm256_adds_epi16(y1_1_8x32b, y2_1_8x32b);
-
-            y1_0_8x32b = _mm256_srai_epi16(y1_0_8x32b, shft);
-            y1_1_8x32b = _mm256_srai_epi16(y1_1_8x32b, shft);
-
-            y1_0_8x32b = _mm256_adds_epi16(ofst_8x32b, y1_0_8x32b);
-            y1_1_8x32b = _mm256_adds_epi16(ofst_8x32b, y1_1_8x32b);
-
-            y1_0_32x8b = _mm256_packus_epi16(y1_0_8x32b, y1_1_8x32b);
-            y1_0_16x8b_128 = _mm256_castsi256_si128(y1_0_32x8b);
-            y1_2_16x8b_128 = _mm256_castsi256_si128(_mm256_srli_si256(y1_0_32x8b, 8));
-
-            y1_0_32x8b = _mm256_permute2x128_si256(y1_0_32x8b,y1_0_32x8b,1);
-            y1_1_16x8b_128 = _mm256_castsi256_si128(y1_0_32x8b);
-            y1_3_16x8b_128 = _mm256_castsi256_si128(_mm256_srli_si256(y1_0_32x8b, 8));
-
-            _mm_storel_epi64((__m128i *)pu1_dst, y1_0_16x8b_128);
-            _mm_storel_epi64((__m128i *)(pu1_dst + dst_strd), y1_1_16x8b_128);
-            _mm_storel_epi64((__m128i *)(pu1_dst + (dst_strd << 1)), y1_2_16x8b_128);
-            _mm_storel_epi64((__m128i *)(pu1_dst + dst_strd * 3), y1_3_16x8b_128);
-
-            ht -= 4;
-            pu1_src1 += src_strd1 << 2;
-            pu1_src2 += src_strd2 << 2;
-            pu1_dst += dst_strd << 2;
-
-        }
-        while(ht > 0);
-    }
-    else // wd == 16
-    {
-        __m256i y1_0L_8x32b, y1_0H_8x32b, y1_1L_8x32b, y1_1H_8x32b;
-        __m256i y2_0L_8x32b, y2_0H_8x32b, y2_1L_8x32b, y2_1H_8x32b;
-
-        __m256i zero_32x8b,y1_0_32x8b,y2_0_32x8b;
-        zero_32x8b = _mm256_set1_epi8(0);
-
-        do
-        {
-
-            y1_0_32x8b = _mm256_loadu_si256((__m256i *)pu1_src1);
-            y2_0_32x8b = _mm256_loadu_si256((__m256i *)pu1_src2);
-
-            y1_0L_8x32b = _mm256_unpacklo_epi8(y1_0_32x8b, zero_32x8b);
-            y1_0H_8x32b = _mm256_unpackhi_epi8(y1_0_32x8b, zero_32x8b);
-
-            y2_0L_8x32b = _mm256_unpacklo_epi8(y2_0_32x8b,zero_32x8b);
-            y2_0H_8x32b = _mm256_unpackhi_epi8(y2_0_32x8b, zero_32x8b);
-
-            y1_0L_8x32b = _mm256_mullo_epi16(y1_0L_8x32b, wt1_8x32b);
-            y1_0H_8x32b = _mm256_mullo_epi16(y1_0H_8x32b, wt1_8x32b);
-
-            y2_0L_8x32b = _mm256_mullo_epi16(y2_0L_8x32b, wt2_8x32b);
-            y2_0H_8x32b = _mm256_mullo_epi16(y2_0H_8x32b, wt2_8x32b);
-
-            y1_0L_8x32b = _mm256_adds_epi16(y1_0L_8x32b, y2_0L_8x32b);
-            y1_0H_8x32b = _mm256_adds_epi16(y1_0H_8x32b, y2_0H_8x32b);
-
-            y1_0L_8x32b = _mm256_adds_epi16(round_8x32b, y1_0L_8x32b);
-            y1_0H_8x32b = _mm256_adds_epi16(round_8x32b, y1_0H_8x32b);
-
-            y1_0L_8x32b = _mm256_srai_epi16(y1_0L_8x32b, shft);
-            y1_0H_8x32b = _mm256_srai_epi16(y1_0H_8x32b, shft);
-
-            y1_0L_8x32b = _mm256_adds_epi16(ofst_8x32b, y1_0L_8x32b);
-            y1_0H_8x32b = _mm256_adds_epi16(ofst_8x32b, y1_0H_8x32b);
-
-            y1_0_32x8b = _mm256_packus_epi16(y1_0L_8x32b, y1_0H_8x32b);
-
-            _mm256_storeu_si256((__m256i *)pu1_dst, y1_0_32x8b);
+            _mm_storel_epi64((__m128i *)pu1_dst, _mm256_castsi256_si128(res_8));
+            _mm_storel_epi64((__m128i *)(pu1_dst + dst_strd), _mm256_extracti128_si256(res_8, 1));
 
             ht -= 2;
             pu1_src1 += src_strd1 << 1;
             pu1_src2 += src_strd2 << 1;
             pu1_dst += dst_strd << 1;
+        }
+        while(ht > 0);
+    }
+    else /* wd == 16 */
+    {
+        __m256i s1_16, s2_16, p_lo, p_hi, res_lo, res_hi, res_16, res_8;
+        __m128i res_128;
+
+        do
+        {
+            s1_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)pu1_src1));
+            s2_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)pu1_src2));
+
+            p_lo = _mm256_unpacklo_epi16(s1_16, s2_16); /* lo: [0..3], hi: [8..11] */
+            p_hi = _mm256_unpackhi_epi16(s1_16, s2_16); /* lo: [4..7], hi: [12..15] */
+
+            res_lo = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_lo, wt_12), ofst_32), shft);
+            res_hi = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_hi, wt_12), ofst_32), shft);
+
+            res_16 = _mm256_packs_epi32(res_lo, res_hi); /* lo: [0..7] | hi: [8..15] */
+            res_8 = _mm256_packus_epi16(res_16, res_16);
+
+            res_128 = _mm_unpacklo_epi64(_mm256_castsi256_si128(res_8),
+                                         _mm256_extracti128_si256(res_8, 1));
+            _mm_storeu_si128((__m128i *)pu1_dst, res_128);
+
+            ht--;
+            pu1_src1 += src_strd1;
+            pu1_src2 += src_strd2;
+            pu1_dst += dst_strd;
         }
         while(ht > 0);
     }
@@ -328,68 +256,56 @@ void ih264_weighted_bi_pred_chroma_avx2(UWORD8 *pu1_src1,
                                          WORD32 ht,
                                          WORD32 wd)
 {
-
-    __m128i y1_0_16x8b, y1_1_16x8b;
-    __m128i y2_0_16x8b, y2_1_16x8b;
-
-    __m128i wt1_8x16b, wt2_8x16b;
-    __m128i ofst_8x16b, round_8x16b;
-
+    WORD32 wt1_u, wt1_v, wt2_u, wt2_v;
     WORD32 ofst1_u, ofst2_u, ofst_u;
     WORD32 ofst1_v, ofst2_v, ofst_v;
-    WORD32 round_val, shft, ofst_val,ofst_val_256;
+    WORD32 shft, wt_u_pair, wt_v_pair;
 
-    round_val = 1 << log_wd;
     shft = log_wd + 1;
+
+    wt1_u = (WORD16)(wt1 & 0xffff);
+    wt1_v = (WORD16)(wt1 >> 16);
+    wt2_u = (WORD16)(wt2 & 0xffff);
+    wt2_v = (WORD16)(wt2 >> 16);
 
     ofst1_u = (WORD8)(ofst1 & 0xff);
     ofst1_v = (WORD8)(ofst1 >> 8);
     ofst2_u = (WORD8)(ofst2 & 0xff);
     ofst2_v = (WORD8)(ofst2 >> 8);
 
-    wt1_8x16b = _mm_set1_epi32(wt1);
-    wt2_8x16b = _mm_set1_epi32(wt2);
-
     ofst_u = (ofst1_u + ofst2_u + 1) >> 1;
     ofst_v = (ofst1_v + ofst2_v + 1) >> 1;
-    ofst_val = (ofst_u & 0xffff) | (ofst_v << 16);
-    ofst_val_256 = (ofst_u & 0xffff) | (ofst_v << 16);
+    ofst_u = (1 << log_wd) + (WORD32)((UWORD32)ofst_u << shft);
+    ofst_v = (1 << log_wd) + (WORD32)((UWORD32)ofst_v << shft);
 
-    round_8x16b = _mm_set1_epi16(round_val);
-    ofst_8x16b =  _mm_set1_epi32(ofst_val);
+    wt_u_pair = (WORD32)(((UWORD32)(UWORD16)wt1_u) | (((UWORD32)(UWORD16)wt2_u) << 16));
+    wt_v_pair = (WORD32)(((UWORD32)(UWORD16)wt1_v) | (((UWORD32)(UWORD16)wt2_v) << 16));
 
     if(wd == 2)
     {
-        __m128i y1_0_8x16b, y2_0_8x16b;
+        __m128i wt_uv_12 = _mm_set_epi32(wt_v_pair, wt_u_pair, wt_v_pair, wt_u_pair);
+        __m128i ofst_uv_32 = _mm_set_epi32(ofst_v, ofst_u, ofst_v, ofst_u);
+        __m128i zero_128 = _mm_setzero_si128();
+        __m128i s1_01, s2_01, s1_16, s2_16, p_lo, p_hi, res_lo, res_hi, res_8;
 
         do
         {
-            y1_0_16x8b = _mm_loadl_epi64((__m128i *)pu1_src1);                 //Loading 64 bits from diff location
-            y1_1_16x8b = _mm_loadl_epi64((__m128i *)(pu1_src1 + src_strd1));
+            s1_01 = _mm_unpacklo_epi32(loadu_32(pu1_src1), loadu_32(pu1_src1 + src_strd1));
+            s2_01 = _mm_unpacklo_epi32(loadu_32(pu1_src2), loadu_32(pu1_src2 + src_strd2));
 
-            y2_0_16x8b = _mm_loadl_epi64((__m128i *)pu1_src2);
-            y2_1_16x8b = _mm_loadl_epi64((__m128i *)(pu1_src2 + src_strd2));
+            s1_16 = _mm_cvtepu8_epi16(s1_01);
+            s2_16 = _mm_cvtepu8_epi16(s2_01);
 
-            y1_0_16x8b = _mm_unpacklo_epi32(y1_0_16x8b, y1_1_16x8b);
-            y2_0_16x8b = _mm_unpacklo_epi32(y2_0_16x8b, y2_1_16x8b);
+            p_lo = _mm_unpacklo_epi16(s1_16, s2_16); /* row0: U0, V0, U1, V1 */
+            p_hi = _mm_unpackhi_epi16(s1_16, s2_16); /* row1: U0, V0, U1, V1 */
 
-            y1_0_8x16b = _mm_cvtepu8_epi16(y1_0_16x8b);
-            y2_0_8x16b = _mm_cvtepu8_epi16(y2_0_16x8b);
+            res_lo = _mm_srai_epi32(_mm_add_epi32(_mm_madd_epi16(p_lo, wt_uv_12), ofst_uv_32), shft);
+            res_hi = _mm_srai_epi32(_mm_add_epi32(_mm_madd_epi16(p_hi, wt_uv_12), ofst_uv_32), shft);
 
-            y1_0_8x16b = _mm_mullo_epi16(y1_0_8x16b, wt1_8x16b);
-            y2_0_8x16b = _mm_mullo_epi16(y2_0_8x16b, wt2_8x16b);
+            res_8 = _mm_packus_epi16(_mm_packs_epi32(res_lo, res_hi), zero_128);
 
-            y1_0_8x16b = _mm_adds_epi16(y1_0_8x16b, y2_0_8x16b);
-            y1_0_8x16b = _mm_adds_epi16(round_8x16b, y1_0_8x16b);
-
-            y1_0_8x16b = _mm_srai_epi16(y1_0_8x16b, shft);
-            y1_0_8x16b = _mm_adds_epi16(ofst_8x16b, y1_0_8x16b);
-
-            y1_0_16x8b = _mm_packus_epi16(y1_0_8x16b, y1_0_8x16b);
-            y1_1_16x8b = _mm_srli_si128(y1_0_16x8b, 4);
-
-            *((WORD32 *)(pu1_dst)) = _mm_cvtsi128_si32(y1_0_16x8b);
-            *((WORD32 *)(pu1_dst + dst_strd)) = _mm_cvtsi128_si32(y1_1_16x8b);
+            *((WORD32 *)(pu1_dst)) = _mm_cvtsi128_si32(res_8);
+            *((WORD32 *)(pu1_dst + dst_strd)) = _mm_cvtsi128_si32(_mm_srli_si128(res_8, 4));
 
             ht -= 2;
             pu1_src1 += src_strd1 << 1;
@@ -400,45 +316,34 @@ void ih264_weighted_bi_pred_chroma_avx2(UWORD8 *pu1_src1,
     }
     else if(wd == 4)
     {
-        __m128i y1_0_8x16b, y1_1_8x16b;
-        __m128i y2_0_8x16b, y2_1_8x16b;
+        __m256i wt_uv_12 = _mm256_set_epi32(wt_v_pair, wt_u_pair, wt_v_pair, wt_u_pair,
+                                            wt_v_pair, wt_u_pair, wt_v_pair, wt_u_pair);
+        __m256i ofst_uv_32 = _mm256_set_epi32(ofst_v, ofst_u, ofst_v, ofst_u,
+                                              ofst_v, ofst_u, ofst_v, ofst_u);
+        __m128i s1_01, s2_01;
+        __m256i s1_16, s2_16, p_lo, p_hi, res_lo, res_hi, res_16, res_8;
 
         do
         {
-            y1_0_16x8b = _mm_loadl_epi64((__m128i *)pu1_src1);                  //Loading 64 bits from diff location
-            y1_1_16x8b = _mm_loadl_epi64((__m128i *)(pu1_src1 + src_strd1));
+            s1_01 = _mm_unpacklo_epi64(_mm_loadl_epi64((const __m128i *)pu1_src1),
+                                       _mm_loadl_epi64((const __m128i *)(pu1_src1 + src_strd1)));
+            s2_01 = _mm_unpacklo_epi64(_mm_loadl_epi64((const __m128i *)pu1_src2),
+                                       _mm_loadl_epi64((const __m128i *)(pu1_src2 + src_strd2)));
 
-            y2_0_16x8b = _mm_loadl_epi64((__m128i *)pu1_src2);
-            y2_1_16x8b = _mm_loadl_epi64((__m128i *)(pu1_src2 + src_strd2));
+            s1_16 = _mm256_cvtepu8_epi16(s1_01);
+            s2_16 = _mm256_cvtepu8_epi16(s2_01);
 
-            y1_0_8x16b = _mm_cvtepu8_epi16(y1_0_16x8b);
-            y1_1_8x16b = _mm_cvtepu8_epi16(y1_1_16x8b);
+            p_lo = _mm256_unpacklo_epi16(s1_16, s2_16);
+            p_hi = _mm256_unpackhi_epi16(s1_16, s2_16);
 
-            y2_0_8x16b = _mm_cvtepu8_epi16(y2_0_16x8b);
-            y2_1_8x16b = _mm_cvtepu8_epi16(y2_1_16x8b);
+            res_lo = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_lo, wt_uv_12), ofst_uv_32), shft);
+            res_hi = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_hi, wt_uv_12), ofst_uv_32), shft);
 
-            y1_0_8x16b = _mm_mullo_epi16(y1_0_8x16b, wt1_8x16b);
-            y2_0_8x16b = _mm_mullo_epi16(y2_0_8x16b, wt2_8x16b);
-            y1_1_8x16b = _mm_mullo_epi16(y1_1_8x16b, wt1_8x16b);
-            y2_1_8x16b = _mm_mullo_epi16(y2_1_8x16b, wt2_8x16b);
+            res_16 = _mm256_packs_epi32(res_lo, res_hi);
+            res_8 = _mm256_packus_epi16(res_16, res_16);
 
-            y1_0_8x16b = _mm_adds_epi16(y1_0_8x16b, y2_0_8x16b);
-            y1_1_8x16b = _mm_adds_epi16(y1_1_8x16b, y2_1_8x16b);
-
-            y1_0_8x16b = _mm_adds_epi16(round_8x16b, y1_0_8x16b);
-            y1_1_8x16b = _mm_adds_epi16(round_8x16b, y1_1_8x16b);
-
-            y1_0_8x16b = _mm_srai_epi16(y1_0_8x16b, shft);
-            y1_1_8x16b = _mm_srai_epi16(y1_1_8x16b, shft);
-
-            y1_0_8x16b = _mm_adds_epi16(ofst_8x16b, y1_0_8x16b);
-            y1_1_8x16b = _mm_adds_epi16(ofst_8x16b, y1_1_8x16b);
-
-            y1_0_16x8b = _mm_packus_epi16(y1_0_8x16b, y1_1_8x16b);
-            y1_1_16x8b = _mm_srli_si128(y1_0_16x8b, 8);
-
-            _mm_storel_epi64((__m128i *)pu1_dst, y1_0_16x8b);
-            _mm_storel_epi64((__m128i *)(pu1_dst + dst_strd), y1_1_16x8b);
+            _mm_storel_epi64((__m128i *)pu1_dst, _mm256_castsi256_si128(res_8));
+            _mm_storel_epi64((__m128i *)(pu1_dst + dst_strd), _mm256_extracti128_si256(res_8, 1));
 
             ht -= 2;
             pu1_src1 += src_strd1 << 1;
@@ -447,54 +352,37 @@ void ih264_weighted_bi_pred_chroma_avx2(UWORD8 *pu1_src1,
         }
         while(ht > 0);
     }
-    else // wd == 8
+    else /* wd == 8 */
     {
-        __m256i y1_0L_8x32b, y1_0H_8x32b, y1_1L_8x32b, y1_1H_8x32b;
-        __m256i y2_0L_8x32b, y2_0H_8x32b, y2_1L_8x32b, y2_1H_8x32b;
-        __m256i y1_0_32x8b,y2_0_32x8b,ofst_8x32b,round_8x32b;
-        __m256i wt1_8x32b, wt2_8x32b;
-        __m256i zero_32x8b;
-
-        wt1_8x32b = _mm256_set1_epi16(wt1);
-        wt2_8x32b = _mm256_set1_epi16(wt2);
-        round_8x32b = _mm256_set1_epi16(round_val);
-        ofst_8x32b = _mm256_set1_epi32(ofst_val_256);
-        zero_32x8b = _mm256_set1_epi8(0);
+        __m256i wt_uv_12 = _mm256_set_epi32(wt_v_pair, wt_u_pair, wt_v_pair, wt_u_pair,
+                                            wt_v_pair, wt_u_pair, wt_v_pair, wt_u_pair);
+        __m256i ofst_uv_32 = _mm256_set_epi32(ofst_v, ofst_u, ofst_v, ofst_u,
+                                              ofst_v, ofst_u, ofst_v, ofst_u);
+        __m256i s1_16, s2_16, p_lo, p_hi, res_lo, res_hi, res_16, res_8;
+        __m128i res_128;
 
         do
         {
-            y1_0_32x8b = _mm256_loadu_si256((__m256i *)pu1_src1);
-            y2_0_32x8b = _mm256_loadu_si256((__m256i *)pu1_src2);
-            y1_0L_8x32b = _mm256_unpacklo_epi8(y1_0_32x8b, zero_32x8b);
-            y1_0H_8x32b = _mm256_unpackhi_epi8(y1_0_32x8b, zero_32x8b);
-            y2_0L_8x32b = _mm256_unpacklo_epi8(y2_0_32x8b, zero_32x8b);
-            y2_0H_8x32b = _mm256_unpackhi_epi8(y2_0_32x8b, zero_32x8b);
-            y1_0L_8x32b = _mm256_mullo_epi16(y1_0L_8x32b, wt1_8x32b);
-            y1_0H_8x32b = _mm256_mullo_epi16(y1_0H_8x32b, wt1_8x32b);
+            s1_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)pu1_src1));
+            s2_16 = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)pu1_src2));
 
-            y2_0L_8x32b = _mm256_mullo_epi16(y2_0L_8x32b, wt2_8x32b);
-            y2_0H_8x32b = _mm256_mullo_epi16(y2_0H_8x32b, wt2_8x32b);
+            p_lo = _mm256_unpacklo_epi16(s1_16, s2_16);
+            p_hi = _mm256_unpackhi_epi16(s1_16, s2_16);
 
-            y1_0L_8x32b = _mm256_adds_epi16(y1_0L_8x32b, y2_0L_8x32b);
-            y1_0H_8x32b = _mm256_adds_epi16(y1_0H_8x32b, y2_0H_8x32b);
+            res_lo = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_lo, wt_uv_12), ofst_uv_32), shft);
+            res_hi = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(p_hi, wt_uv_12), ofst_uv_32), shft);
 
-            y1_0L_8x32b = _mm256_adds_epi16(round_8x32b, y1_0L_8x32b);
-            y1_0H_8x32b = _mm256_adds_epi16(round_8x32b, y1_0H_8x32b);
+            res_16 = _mm256_packs_epi32(res_lo, res_hi);
+            res_8 = _mm256_packus_epi16(res_16, res_16);
 
-            y1_0L_8x32b = _mm256_srai_epi16(y1_0L_8x32b, shft);
-            y1_0H_8x32b = _mm256_srai_epi16(y1_0H_8x32b, shft);
+            res_128 = _mm_unpacklo_epi64(_mm256_castsi256_si128(res_8),
+                                         _mm256_extracti128_si256(res_8, 1));
+            _mm_storeu_si128((__m128i *)pu1_dst, res_128);
 
-            y1_0L_8x32b = _mm256_adds_epi16(ofst_8x32b, y1_0L_8x32b);
-            y1_0H_8x32b = _mm256_adds_epi16(ofst_8x32b, y1_0H_8x32b);
-
-
-            y1_0_32x8b = _mm256_packus_epi16(y1_0L_8x32b, y1_0H_8x32b);
-            _mm256_storeu_si256((__m256i *)pu1_dst, y1_0_32x8b);
-
-            ht -= 2;
-            pu1_src1 += src_strd1 << 1;
-            pu1_src2 += src_strd2 << 1;
-            pu1_dst += dst_strd << 1;
+            ht--;
+            pu1_src1 += src_strd1;
+            pu1_src2 += src_strd2;
+            pu1_dst += dst_strd;
         }
         while(ht > 0);
     }

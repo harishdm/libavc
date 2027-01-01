@@ -609,8 +609,9 @@ void ih264_inter_pred_luma_horz_qpel_vert_qpel_avx2(UWORD8 *pu1_src,
                                                                                                 //b3*c0+b4*c1+b5*c2+b6*c3+b6*b4+b8*c5 + 15;
                 res_r0r1_t1_8x32b = _mm256_srai_epi16(res_r0r1_t1_8x32b, 5);                       //shifting right by 5 bits.
 
-                res_r0r1_16x8b_128 = _mm256_castsi256_si128(_mm256_packus_epi16(res_r0r1_t1_8x32b,
-                                                                           res_r0r1_t1_8x32b));
+                res_r0r1_32x8b = _mm256_packus_epi16(res_r0r1_t1_8x32b, res_r0r1_t1_8x32b);
+                res_r0r1_16x8b_128 = _mm_unpacklo_epi32(_mm256_castsi256_si128(res_r0r1_32x8b),
+                                                        _mm256_extracti128_si256(res_r0r1_32x8b, 1));
 
                 res_16x8b = _mm_avg_epu8(res_r0r1_16x8b_128,src_r0r1_vpel_16x8b);
 
@@ -730,9 +731,8 @@ void ih264_inter_pred_luma_horz_qpel_vert_qpel_avx2(UWORD8 *pu1_src,
                                                                                                 //b2 b3 b4 b5 b6 b7 b8....b15 0 or
                                                                                                 //b3 b4 b5 b6 b7 b8 b9....b15 0
 
-                src_r0r1_vpel_32x8b = _mm256_loadu2_m128i((__m128i *)(pu1_tmp2 + 8),
-                                                         (__m128i *)(pu1_tmp2));
-                src_r0r1_vpel_32x8b = _mm256_unpacklo_epi64(src_r0r1_vpel_32x8b,zero);
+                src_r0r1_vpel_32x8b = _mm256_set_m128i(_mm_loadl_epi64((const __m128i *)(pu1_tmp2 + 8)),
+                                                       _mm_loadl_epi64((const __m128i *)(pu1_tmp2)));
 
                 src_r0r1_sht_32x8b = _mm256_srli_si256(src_r0r1_32x8b, 1);                        //a1 a2 a3 a4 a5 a6 a7 a8 a9....a15 0
                                                                                               //b1 b2 b3 b4 b5 b6 b7 b8 b9....b15 0
@@ -850,9 +850,10 @@ void ih264_inter_pred_luma_horz_qpel_vert_qpel_avx2(UWORD8 *pu1_src,
                 res_t1_8x32b = _mm256_maddubs_epi16(src_32x8b, coeff_32x8b);
                 res_t3_8x16b = _mm_maddubs_epi16(src_r4r5_16x8b, coeff4_5_16x8b);
 
-                res_t1_8x16b = _mm_add_epi16(_mm256_castsi256_si128(res_t1_8x32b), _mm256_extracti128_si256                                                (res_t1_8x32b,0x1));
+                res_t1_8x16b = _mm_add_epi16(_mm256_castsi256_si128(res_t1_8x32b), _mm256_extracti128_si256(res_t1_8x32b, 0x1));
                 res_t3_8x16b = _mm_add_epi16(const_val16_8x16b, res_t3_8x16b);
-                 res_t0_8x16b = _mm_srai_epi16(res_t1_8x16b, 5); //shifting right by 5 bits
+                res_t1_8x16b = _mm_add_epi16(res_t1_8x16b, res_t3_8x16b);
+                res_t0_8x16b = _mm_srai_epi16(res_t1_8x16b, 5); //shifting right by 5 bits
 
 
                 src_32x8b = _mm256_unpackhi_epi8(src_r1r3_32x8b, src_r2r4_32x8b);
