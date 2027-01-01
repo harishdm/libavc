@@ -121,7 +121,6 @@ void ih264_iquant_itrans_recon_4x4_ssse3(WORD16 *pi2_src,
     __m128i add_rshift = _mm_set1_epi32((u4_qp_div_6 < 4) ? (1 << (3 - u4_qp_div_6)) : 0);
     __m128i value_32 = _mm_set1_epi32(32);
     UNUSED (pi2_tmp);
-    UNUSED (pi2_dc_ld_addr);
 
     /*************************************************************/
     /* Dequantization of coefficients. Will be replaced by SIMD  */
@@ -170,11 +169,11 @@ void ih264_iquant_itrans_recon_4x4_ssse3(WORD16 *pi2_src,
 
     if (iq_start_idx == 1)
     {
-        resq_r0 = _mm_insert_epi16(resq_r0,(WORD32)pi2_src[0],0);
-        if (pi2_src[0] >= 0)
-            resq_r0 = _mm_insert_epi16(resq_r0,0,1);
+        resq_r0 = _mm_insert_epi16(resq_r0, (WORD32)pi2_dc_ld_addr[0], 0);
+        if (pi2_dc_ld_addr[0] >= 0)
+            resq_r0 = _mm_insert_epi16(resq_r0, 0, 1);
         else
-            resq_r0 = _mm_insert_epi16(resq_r0,-1,1);
+            resq_r0 = _mm_insert_epi16(resq_r0, -1, 1);
     }
     /* Perform Inverse transform */
     /*-------------------------------------------------------------*/
@@ -235,16 +234,16 @@ void ih264_iquant_itrans_recon_4x4_ssse3(WORD16 *pi2_src,
 
     zero_8x16b = _mm_setzero_si128();                  // all bits reset to zero
     //Load pred buffer
-    predload_r = _mm_loadl_epi64((__m128i *) (&pu1_pred[0])); //p00 p01 p02 p03 0 0 0 0 0 0 0 0 -- all 8 bits
+    predload_r = loadu_32(&pu1_pred[0]); //p00 p01 p02 p03 0 0 0 0 0 0 0 0 -- all 8 bits
     pred_r0 = _mm_unpacklo_epi8(predload_r, zero_8x16b); //p00 p01 p02 p03 0 0 0 0 -- all 16 bits
 
-    predload_r = _mm_loadl_epi64((__m128i *) (&pu1_pred[pred_strd])); //p10 p11 p12 p13 0 0 0 0 0 0 0 0 -- all 8 bits
+    predload_r = loadu_32(&pu1_pred[pred_strd]); //p10 p11 p12 p13 0 0 0 0 0 0 0 0 -- all 8 bits
     pred_r1 = _mm_unpacklo_epi8(predload_r, zero_8x16b); //p10 p11 p12 p13 0 0 0 0 -- all 16 bits
 
-    predload_r = _mm_loadl_epi64((__m128i *) (&pu1_pred[2 * pred_strd])); //p20 p21 p22 p23 0 0 0 0 0 0 0 0 -- all 8 bits
+    predload_r = loadu_32(&pu1_pred[2 * pred_strd]); //p20 p21 p22 p23 0 0 0 0 0 0 0 0 -- all 8 bits
     pred_r2 = _mm_unpacklo_epi8(predload_r, zero_8x16b); //p20 p21 p22 p23 0 0 0 0 -- all 16 bits
 
-    predload_r = _mm_loadl_epi64((__m128i *) (&pu1_pred[3 * pred_strd])); //p30 p31 p32 p33 0 0 0 0 0 0 0 0 -- all 8 bits
+    predload_r = loadu_32(&pu1_pred[3 * pred_strd]); //p30 p31 p32 p33 0 0 0 0 0 0 0 0 -- all 8 bits
     pred_r3 = _mm_unpacklo_epi8(predload_r, zero_8x16b); //p30 p31 p32 p33 0 0 0 0 -- all 16 bits
     pred_r0 = _mm_unpacklo_epi16(pred_r0, zero_8x16b); //p00 p01 p02 p03 -- 32 bits sign extended
     pred_r1 = _mm_unpacklo_epi16(pred_r1, zero_8x16b); //p10 p11 p12 p13 -- 32 bits sign extended
