@@ -89,6 +89,10 @@ typedef struct rate_control_api_t
 
     picture_type_e prev_ref_pic_type;
 
+    WORD32 i4_num_pels_in_frame;
+
+    WORD32 i4_first_frm_grad_q4;
+
 } rate_control_api_t;
 
 #endif /*_RATE_CONTROL_API_STRUCTS_H_*/

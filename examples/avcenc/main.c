@@ -1269,6 +1269,7 @@ void set_vbv_params(app_ctxt_t *ps_app_ctxt,
     s_vbv_ip.s_ive_ip.u4_vbv_buf_size = ps_app_ctxt->u4_vbv_buf_size;
     s_vbv_ip.s_ive_ip.u4_timestamp_low = u4_timestamp_low;
     s_vbv_ip.s_ive_ip.u4_timestamp_high = u4_timestamp_high;
+    s_vbv_ip.u4_init_vbv_fullness = 0;
 
     s_vbv_op.s_ive_op.u4_size = sizeof(ih264e_ctl_set_vbv_params_op_t);
 

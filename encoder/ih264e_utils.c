@@ -339,6 +339,60 @@ WORD32 ih264e_input_queue_update(codec_t *ps_codec,
         ps_codec->i4_pending_idr_flag = 0;
     }
 
+    /* Compute Frame-0 spatial gradient complexity in CBR_NLDRC so Frame-0 QP
+     * can honor initial VBV headroom (D = B - b_0). */
+    if ((e_pictype == I_PIC)
+                    && (ps_codec->s_rate_control.e_rc_type == CBR_NLDRC)
+                    && (u4_pic_id == 0))
+    {
+        inp_buf_t *ps_f0_buf = &(ps_codec->as_inp_list[0]);
+        WORD32 i4_grad_q4 = 192;
+        if ((ps_codec->s_cfg.e_inp_color_fmt != IV_YUV_422ILE)
+                        && (ps_f0_buf->s_raw_buf.apv_bufs[0] != NULL))
+        {
+            const UWORD8 *pu1_y = (const UWORD8 *)ps_f0_buf->s_raw_buf.apv_bufs[0];
+            UWORD32 u4_wd = ps_f0_buf->s_raw_buf.au4_wd[0];
+            UWORD32 u4_ht = ps_f0_buf->s_raw_buf.au4_ht[0];
+            UWORD32 u4_strd = ps_f0_buf->s_raw_buf.au4_strd[0];
+            if ((u4_wd >= 2u) && (u4_ht >= 2u) && (u4_strd >= u4_wd))
+            {
+                UWORD64 u8_sum = 0;
+                UWORD64 u8_cnt = 0;
+                UWORD32 u4_y, u4_x;
+                for (u4_y = 0; (u4_y + 1u) < u4_ht; u4_y += 2u)
+                {
+                    const UWORD8 *pu1_row = pu1_y + (size_t)u4_y * u4_strd;
+                    const UWORD8 *pu1_next = pu1_row + u4_strd;
+                    for (u4_x = 0; (u4_x + 1u) < u4_wd; u4_x += 2u)
+                    {
+                        WORD32 i4_cur = pu1_row[u4_x];
+                        WORD32 i4_dx = i4_cur - (WORD32)pu1_row[u4_x + 1u];
+                        WORD32 i4_dy = i4_cur - (WORD32)pu1_next[u4_x];
+                        u8_sum += (UWORD64)(i4_dx < 0 ? -i4_dx : i4_dx);
+                        u8_sum += (UWORD64)(i4_dy < 0 ? -i4_dy : i4_dy);
+                        u8_cnt += 2u;
+                    }
+                }
+                if (u8_cnt > 0u)
+                {
+                    UWORD64 u8_grad_q4 = (u8_sum * 16u) / u8_cnt;
+                    if (u8_grad_q4 < 16u)
+                    {
+                        u8_grad_q4 = 16u;
+                    }
+                    else if (u8_grad_q4 > 1024u)
+                    {
+                        u8_grad_q4 = 1024u;
+                    }
+                    i4_grad_q4 = (WORD32)u8_grad_q4;
+                }
+            }
+        }
+        irc_set_first_frame_complexity(
+                        ps_codec->s_rate_control.pps_rate_control_api,
+                        i4_grad_q4);
+    }
+
     /* Get current frame Qp */
     u1_frame_qp = (UWORD8)irc_get_frame_level_qp(
                     ps_codec->s_rate_control.pps_rate_control_api, e_pictype,
@@ -1386,6 +1440,13 @@ IH264E_ERROR_T ih264e_codec_init(codec_t *ps_codec)
                        ps_codec->s_cfg.u4_num_bframes + 2 , au1_min_max_qp,
                        MAX(ps_codec->s_cfg.u4_max_level,
                                (UWORD32)ih264e_get_min_level(ps_codec->s_cfg.u4_max_wd, ps_codec->s_cfg.u4_max_ht)));
+        irc_set_frame_dimensions(ps_codec->s_rate_control.pps_rate_control_api,
+                                 (WORD32)ps_codec->s_cfg.u4_wd,
+                                 (WORD32)ps_codec->s_cfg.u4_ht);
+        irc_init_set_ebf(ps_codec->s_rate_control.pps_rate_control_api,
+                         (ps_codec->s_cfg.u4_init_vbv_fullness > 0x7FFFFFFFu) ?
+                                         0x7FFFFFFF :
+                                         (WORD32)ps_codec->s_cfg.u4_init_vbv_fullness);
     }
 
     /* recon stride */

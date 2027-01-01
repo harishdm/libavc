@@ -85,6 +85,17 @@ WORD32 irc_get_cbr_buffer_delay(cbr_buffer_handle ps_cbr_buffer);
 
 WORD32 irc_get_cbr_buffer_size(cbr_buffer_handle ps_cbr_buffer);
 
+WORD32 irc_get_cbr_ebf(cbr_buffer_handle ps_cbr_buffer);
+
+void irc_set_cbr_ebf(cbr_buffer_handle ps_cbr_buffer, WORD32 i4_init_ebf);
+
+WORD32 irc_get_cbr_drain_bits_per_frame(cbr_buffer_handle ps_cbr_buffer,
+                                        picture_type_e e_pic_type);
+
+WORD32 irc_get_cbr_bit_rate(cbr_buffer_handle ps_cbr_buffer);
+
+WORD32 irc_get_cbr_tgt_frm_rate(cbr_buffer_handle ps_cbr_buffer);
+
 WORD32 irc_vbr_stream_buffer_constraint_check(cbr_buffer_handle ps_cbr_buffer,
                                               WORD32 i4_tgt_bits,
                                               picture_type_e e_pic_type);

@@ -152,6 +152,16 @@ WORD32 irc_change_peak_bit_rate(rate_control_handle ps_rate_control_api,
 void irc_change_buffer_delay(rate_control_handle ps_rate_control_api,
                              UWORD32 u4_buffer_delay);
 
+void irc_init_set_ebf(rate_control_handle ps_rate_control_api,
+                      WORD32 i4_init_ebf);
+
+void irc_set_frame_dimensions(rate_control_handle ps_rate_control_api,
+                              WORD32 i4_width,
+                              WORD32 i4_height);
+
+void irc_set_first_frame_complexity(rate_control_handle ps_rate_control_api,
+                                    WORD32 i4_grad_q4);
+
 void irc_force_I_frame(rate_control_handle ps_rate_control_api);
 
 void irc_change_min_max_qp(rate_control_handle ps_rate_control_api,

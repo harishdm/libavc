@@ -380,6 +380,34 @@ void irc_initialise_rate_control(rate_control_api_t *ps_rate_control_api,
                    ps_rate_control_api->i4_prev_frm_est_bits);
 
     ps_rate_control_api->prev_ref_pic_type = I_PIC;
+    ps_rate_control_api->i4_num_pels_in_frame = 0;
+    ps_rate_control_api->i4_first_frm_grad_q4 = 0;
+}
+
+void irc_init_set_ebf(rate_control_api_t *ps_rate_control_api,
+                      WORD32 i4_init_ebf)
+{
+    if((ps_rate_control_api->e_rc_type == CBR_NLDRC)
+                    || (ps_rate_control_api->e_rc_type == VBR_STREAMING))
+    {
+        irc_set_cbr_ebf(ps_rate_control_api->ps_cbr_buffer, i4_init_ebf);
+    }
+}
+
+void irc_set_frame_dimensions(rate_control_api_t *ps_rate_control_api,
+                              WORD32 i4_width,
+                              WORD32 i4_height)
+{
+    if((i4_width > 0) && (i4_height > 0))
+    {
+        ps_rate_control_api->i4_num_pels_in_frame = i4_width * i4_height;
+    }
+}
+
+void irc_set_first_frame_complexity(rate_control_api_t *ps_rate_control_api,
+                                    WORD32 i4_grad_q4)
+{
+    ps_rate_control_api->i4_first_frm_grad_q4 = i4_grad_q4;
 }
 
 /******************************************************************************
@@ -543,10 +571,67 @@ UWORD8 irc_get_frame_level_qp(rate_control_api_t *ps_rate_control_api,
             }
             else if(ps_rate_control_api->e_rc_type == CBR_NLDRC)
             {
-                WORD32 i4_cur_frm_bits_acc_buffer =
-                                irc_cbr_buffer_constraint_check(
-                                                ps_rate_control_api->ps_cbr_buffer,
-                                                i4_cur_est_bits, e_pic_type);
+                WORD32 i4_cur_ebf =
+                                irc_get_cbr_ebf(ps_rate_control_api->ps_cbr_buffer);
+                WORD32 i4_vbv_size =
+                                irc_get_cbr_buffer_size(ps_rate_control_api->ps_cbr_buffer);
+                WORD32 i4_drain_rate = irc_get_cbr_drain_bits_per_frame(
+                                ps_rate_control_api->ps_cbr_buffer, e_pic_type);
+                WORD32 i4_bitrate =
+                                irc_get_cbr_bit_rate(ps_rate_control_api->ps_cbr_buffer);
+                WORD32 i4_frm_rate =
+                                irc_get_cbr_tgt_frm_rate(ps_rate_control_api->ps_cbr_buffer);
+                WORD32 i4_50ms_bits = (WORD32)(((UWORD64)(UWORD32)i4_bitrate * 50u) / 1000u);
+                WORD32 i4_target_ebf = MIN(i4_vbv_size >> 2, i4_50ms_bits);
+                WORD32 i4_tau_frms = MAX(2, i4_frm_rate / 4000);
+                WORD32 i4_safe_peak = (WORD32)(((UWORD64)(UWORD32)i4_vbv_size * 13u) >> 4);
+                WORD32 i4_cur_frm_bits_acc_buffer;
+
+                if(e_pic_type != I_PIC)
+                {
+                    WORD32 i4_desired_tot = i4_drain_rate;
+                    if(i4_cur_ebf > i4_target_ebf)
+                    {
+                        WORD32 i4_reduction = (i4_cur_ebf - i4_target_ebf) / i4_tau_frms;
+                        WORD32 i4_min_alloc =
+                                        (i4_cur_ebf > (WORD32)(((UWORD64)(UWORD32)i4_vbv_size * 3u) >> 2)) ?
+                                                        (i4_drain_rate >> 2) :
+                                                        ((i4_drain_rate * 2) / 5);
+                        i4_desired_tot = i4_drain_rate - i4_reduction;
+                        if(i4_desired_tot < i4_min_alloc)
+                        {
+                            i4_desired_tot = i4_min_alloc;
+                        }
+                    }
+                    else if(i4_cur_ebf < i4_target_ebf)
+                    {
+                        WORD32 i4_boost =
+                                        (i4_target_ebf - i4_cur_ebf) / (i4_tau_frms * 2);
+                        WORD32 i4_max_boost = i4_drain_rate >> 2;
+                        if(i4_boost > i4_max_boost)
+                        {
+                            i4_boost = i4_max_boost;
+                        }
+                        i4_desired_tot = i4_drain_rate + i4_boost;
+                    }
+                    i4_cur_est_bits = i4_desired_tot;
+                }
+
+                {
+                    WORD32 i4_headroom = i4_safe_peak - i4_cur_ebf;
+                    if(i4_headroom < 0)
+                    {
+                        i4_headroom = 0;
+                    }
+                    if(i4_cur_est_bits > i4_headroom)
+                    {
+                        i4_cur_est_bits = i4_headroom;
+                    }
+                }
+
+                i4_cur_frm_bits_acc_buffer = irc_cbr_buffer_constraint_check(
+                                ps_rate_control_api->ps_cbr_buffer,
+                                i4_cur_est_bits, e_pic_type);
 
                 /* Assuming the header would consume the same amount of bits */
                 i4_cur_est_texture_bits = i4_cur_frm_bits_acc_buffer
@@ -681,14 +766,52 @@ UWORD8 irc_get_frame_level_qp(rate_control_api_t *ps_rate_control_api,
                  * a swing of atleast +- 2 from prev_qp
                  */
 
-                lo_dev_qp = GET_LO_DEV_QP(prev_qp);
-                lo_dev_qp = MIN(lo_dev_qp, prev_qp - 2);
+                if(ps_rate_control_api->e_rc_type == CBR_NLDRC)
+                {
+                    WORD32 i4_cur_ebf = irc_get_cbr_ebf(
+                                    ps_rate_control_api->ps_cbr_buffer);
+                    WORD32 i4_vbv_size = irc_get_cbr_buffer_size(
+                                    ps_rate_control_api->ps_cbr_buffer);
+                    WORD32 i4_drain_rate = irc_get_cbr_drain_bits_per_frame(
+                                    ps_rate_control_api->ps_cbr_buffer,
+                                    e_pic_type);
+                    WORD32 i4_bitrate = irc_get_cbr_bit_rate(
+                                    ps_rate_control_api->ps_cbr_buffer);
+                    WORD32 i4_50ms_bits = (WORD32)(((UWORD64)(UWORD32)i4_bitrate
+                                    * 50u) / 1000u);
+                    WORD32 i4_target_ebf = MIN(i4_vbv_size >> 2, i4_50ms_bits);
+
+                    if(i4_cur_ebf > (i4_target_ebf + i4_drain_rate))
+                    {
+                        /* Buffer is above steady-state target: prevent QP drops
+                         * that cause 2-cycle ringing, while allowing fast +3 QP
+                         * ramp upward to drain excess fullness. */
+                        lo_dev_qp = prev_qp;
+                        hi_dev_qp = MAX(GET_HI_DEV_QP(prev_qp), prev_qp + 2);
+                    }
+                    else
+                    {
+                        /* Near steady-state target: limit frame-to-frame swing
+                         * to ~+/-1 H.264 QP to prevent single-frame RD model
+                         * limit cycles. */
+                        lo_dev_qp = ((prev_qp * 14) + 8) >> 4;
+                        lo_dev_qp = MIN(lo_dev_qp, prev_qp - 1);
+                        hi_dev_qp = ((prev_qp * 18) + 8) >> 4;
+                        hi_dev_qp = MAX(hi_dev_qp, prev_qp + 1);
+                    }
+                }
+                else
+                {
+                    lo_dev_qp = GET_LO_DEV_QP(prev_qp);
+                    lo_dev_qp = MIN(lo_dev_qp, prev_qp - 2);
+                    hi_dev_qp = GET_HI_DEV_QP(prev_qp);
+                    hi_dev_qp = MAX(hi_dev_qp, prev_qp + 2);
+                }
+
                 lo_dev_qp = MAX(lo_dev_qp, ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1)]);
                 lo_dev_qp = MIN(lo_dev_qp,
                                 ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1) + 1]);
 
-                hi_dev_qp = GET_HI_DEV_QP(prev_qp);
-                hi_dev_qp = MAX(hi_dev_qp, prev_qp + 2);
                 hi_dev_qp = MIN(hi_dev_qp, ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1) + 1]);
                 hi_dev_qp = MAX(hi_dev_qp,
                                 ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1)]);
@@ -698,6 +821,17 @@ UWORD8 irc_get_frame_level_qp(rate_control_api_t *ps_rate_control_api,
             }
             else
             {
+                if(ps_rate_control_api->e_rc_type == CBR_NLDRC)
+                {
+                    WORD32 prev_qp = ps_rate_control_api->au1_prev_frm_qp[ps_rate_control_api->prev_ref_pic_type];
+                    WORD32 lo_dev_qp = MAX(prev_qp >> 1,
+                                           ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1)]);
+                    WORD32 hi_dev_qp = MIN(prev_qp << 1,
+                                           ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1) + 1]);
+                    lo_dev_qp = MIN(lo_dev_qp, ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1) + 1]);
+                    hi_dev_qp = MAX(hi_dev_qp, ps_rate_control_api->au1_min_max_qp[(e_pic_type << 1)]);
+                    u1_frame_qp = (UWORD8)CLIP_QP((WORD32)u1_frame_qp, hi_dev_qp, lo_dev_qp);
+                }
                 ps_rate_control_api->au1_avg_bitrate_changed[e_pic_type] = 0;
             }
         }
@@ -723,6 +857,69 @@ UWORD8 irc_get_frame_level_qp(rate_control_api_t *ps_rate_control_api,
                  */
                  /* Use a QP calculated in the prev update fxn */
                 u1_frame_qp = ps_rate_control_api->u1_frm_qp_after_scd;
+            }
+            else if((ps_rate_control_api->e_rc_type == CBR_NLDRC)
+                            && (e_pic_type == I_PIC)
+                            && (!ps_rate_control_api->au1_is_first_frm_coded[I_PIC])
+                            && (ps_rate_control_api->i4_num_pels_in_frame > 0))
+            {
+                WORD32 i4_cur_ebf =
+                                irc_get_cbr_ebf(ps_rate_control_api->ps_cbr_buffer);
+                WORD32 i4_vbv_size =
+                                irc_get_cbr_buffer_size(ps_rate_control_api->ps_cbr_buffer);
+                WORD32 i4_drain_rate = irc_get_cbr_drain_bits_per_frame(
+                                ps_rate_control_api->ps_cbr_buffer, I_PIC);
+                WORD32 i4_headroom = (i4_vbv_size > i4_cur_ebf) ?
+                                (i4_vbv_size - i4_cur_ebf) : 0;
+                /* Target 75% of remaining VBV headroom (D = B - b_0), capped at
+                 * 8 frame periods so huge VBV buffers do not overspend Frame 0. */
+                WORD32 i4_target_bits = (WORD32)(((UWORD64)(UWORD32)i4_headroom * 3u) >> 2);
+                UWORD64 u8_cap_bits = (UWORD64)(UWORD32)i4_drain_rate * 8u;
+                WORD32 i4_grad_q4 = ps_rate_control_api->i4_first_frm_grad_q4;
+                WORD32 i4_min_qp = ps_rate_control_api->au1_min_max_qp[(I_PIC << 1)];
+                WORD32 i4_max_qp = ps_rate_control_api->au1_min_max_qp[(I_PIC << 1) + 1];
+                WORD32 i4_est_qp;
+
+                if((u8_cap_bits > 0u) && ((UWORD64)(UWORD32)i4_target_bits > u8_cap_bits))
+                {
+                    i4_target_bits = (WORD32)u8_cap_bits;
+                }
+                if(i4_grad_q4 <= 0)
+                {
+                    i4_grad_q4 = 192;
+                }
+                if(i4_target_bits > 0)
+                {
+                    UWORD64 u8_num = 36u * (UWORD64)(UWORD32)ps_rate_control_api->i4_num_pels_in_frame
+                                    * (UWORD64)(UWORD32)i4_grad_q4;
+                    UWORD64 u8_den = 256u * (UWORD64)(UWORD32)i4_target_bits;
+                    UWORD64 u8_q = (u8_num + (u8_den >> 1)) / u8_den;
+                    if(u8_q > (UWORD64)i4_max_qp)
+                    {
+                        i4_est_qp = i4_max_qp;
+                    }
+                    else
+                    {
+                        i4_est_qp = (WORD32)u8_q;
+                    }
+                }
+                else
+                {
+                    i4_est_qp = i4_max_qp;
+                }
+                u1_frame_qp = (UWORD8)CLIP_QP(i4_est_qp, i4_max_qp, i4_min_qp);
+            }
+            else if((ps_rate_control_api->e_rc_type == CBR_NLDRC)
+                            && (e_pic_type == P_PIC)
+                            && (ps_rate_control_api->au1_is_first_frm_coded[I_PIC])
+                            && (!ps_rate_control_api->au1_is_first_frm_coded[P_PIC]))
+            {
+                WORD32 i4_min_qp = ps_rate_control_api->au1_min_max_qp[(P_PIC << 1)];
+                WORD32 i4_max_qp = ps_rate_control_api->au1_min_max_qp[(P_PIC << 1) + 1];
+                WORD32 i4_p_qp = (I_TO_P_RATIO
+                                * (WORD32)ps_rate_control_api->au1_prev_frm_qp[I_PIC]
+                                + (1 << (K_Q - 1))) >> K_Q;
+                u1_frame_qp = (UWORD8)CLIP_QP(i4_p_qp, i4_max_qp, i4_min_qp);
             }
             else
             {

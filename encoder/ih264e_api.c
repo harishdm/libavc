@@ -2130,8 +2130,10 @@ static IV_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle,
                     ih264e_ctl_set_vbv_params_ip_t *ps_ip = pv_api_ip;
                     ih264e_ctl_set_vbv_params_op_t *ps_op = pv_api_op;
 
-                    if (ps_ip->s_ive_ip.u4_size
+                    if ((ps_ip->s_ive_ip.u4_size
                                     != sizeof(ih264e_ctl_set_vbv_params_ip_t))
+                                    && (ps_ip->s_ive_ip.u4_size
+                                                    != sizeof(ive_ctl_set_vbv_params_ip_t)))
                     {
                         ps_op->s_ive_op.u4_error_code |= 1
                                         << IVE_UNSUPPORTEDPARAM;
@@ -2574,6 +2576,7 @@ IH264E_ERROR_T ih264e_codec_update_config(codec_t *ps_codec,
     {
         ps_codec->s_cfg.u4_vbv_buf_size = ps_cfg->u4_vbv_buf_size;
         ps_codec->s_cfg.u4_vbv_buffer_delay = ps_cfg->u4_vbv_buffer_delay;
+        ps_codec->s_cfg.u4_init_vbv_fullness = ps_cfg->u4_init_vbv_fullness;
 
         if (ps_codec->i4_encode_api_call_cnt > 0
                         && ps_codec->s_rate_control.e_rc_type == CBR_NLDRC)
@@ -2716,6 +2719,13 @@ IH264E_ERROR_T ih264e_codec_update_config(codec_t *ps_codec,
                        ps_codec->s_cfg.u4_num_bframes + 1, au1_init_qp,
                        ps_codec->s_cfg.u4_num_bframes + 2, au1_min_max_qp,
                        ps_codec->s_cfg.u4_max_level);
+        irc_set_frame_dimensions(ps_codec->s_rate_control.pps_rate_control_api,
+                                 (WORD32)ps_codec->s_cfg.u4_wd,
+                                 (WORD32)ps_codec->s_cfg.u4_ht);
+        irc_init_set_ebf(ps_codec->s_rate_control.pps_rate_control_api,
+                         (ps_codec->s_cfg.u4_init_vbv_fullness > 0x7FFFFFFFu) ?
+                                         0x7FFFFFFF :
+                                         (WORD32)ps_codec->s_cfg.u4_init_vbv_fullness);
     }
 
     return err;
@@ -2787,6 +2797,7 @@ static WORD32 ih264e_set_default_params(cfg_params_t *ps_cfg)
     ps_cfg->u4_air_refresh_period = DEFAULT_AIR_REFRESH_PERIOD;
     ps_cfg->u4_vbv_buffer_delay = DEFAULT_VBV_DELAY;
     ps_cfg->u4_vbv_buf_size = DEFAULT_VBV_SIZE;
+    ps_cfg->u4_init_vbv_fullness = 0;
     ps_cfg->u4_num_cores = DEFAULT_NUM_CORES;
     ps_cfg->u4_me_speed_preset = DEFAULT_ME_SPEED_PRESET;
     ps_cfg->u4_enable_hpel = DEFAULT_HPEL;
@@ -5456,6 +5467,14 @@ static IV_STATUS_T ih264e_set_vbv_params(void *pv_api_ip,
 
     ps_cfg->u4_vbv_buf_size = ps_ip->s_ive_ip.u4_vbv_buf_size;
     ps_cfg->u4_vbv_buffer_delay = ps_ip->s_ive_ip.u4_vbv_buffer_delay;
+    if (ps_ip->s_ive_ip.u4_size >= sizeof(ih264e_ctl_set_vbv_params_ip_t))
+    {
+        ps_cfg->u4_init_vbv_fullness = ps_ip->u4_init_vbv_fullness;
+    }
+    else
+    {
+        ps_cfg->u4_init_vbv_fullness = 0;
+    }
 
     ps_cfg->u4_timestamp_high = ps_ip->s_ive_ip.u4_timestamp_high;
     ps_cfg->u4_timestamp_low = ps_ip->s_ive_ip.u4_timestamp_low;

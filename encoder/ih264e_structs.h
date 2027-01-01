@@ -475,6 +475,9 @@ typedef struct
     /** VBV buffer size                                                 */
     UWORD32                                     u4_vbv_buf_size;
 
+    /** Initial VBV encoder buffer fullness in bits                     */
+    UWORD32                                     u4_init_vbv_fullness;
+
     /** Number of cores to be used                                      */
     UWORD32                                     u4_num_cores;
 

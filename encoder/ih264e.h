@@ -369,6 +369,7 @@ typedef struct
 typedef struct
 {
     ive_ctl_set_vbv_params_ip_t     s_ive_ip;
+    UWORD32                         u4_init_vbv_fullness;
 }ih264e_ctl_set_vbv_params_ip_t;
 
 typedef struct
