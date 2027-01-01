@@ -57,6 +57,7 @@ cc_test {
         "decoder/DecTests.cpp",
         "encoder/EncTestUtils.cpp",
         "encoder/EncTests.cpp",
+        "encoder/EncRcTests.cpp",
     ],
 
     static_libs: [

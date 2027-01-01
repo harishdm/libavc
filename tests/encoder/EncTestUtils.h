@@ -34,11 +34,12 @@ struct LeakyBucketTrace {
   std::vector<double> postDrainFullnessBits;
 };
 
-// Simulates a standard CBR encoder leaky bucket matching libavc's CBR VBV
-// model: each frame adds its coded bits before draining bitrate / fps bits.
+// Simulates a standard CBR encoder leaky bucket seeded with initFullnessBits
+// (b_0): b[0] = b_0 + frame_bits[0], and for n >= 1,
+// b[n] = max(0, b[n-1] - bitrate / fps) + frame_bits[n].
 LeakyBucketTrace simulateLeakyBucket(
     const std::vector<EncHelper::FrameInfo>& frames, double bitrateBps,
-    double fps);
+    double fps, double initFullnessBits = 0.0);
 
 // Reads and encodes frames [startIdx, endIdx) with GTest fatal assertions on
 // failure. Callers should wrap invocations in ASSERT_NO_FATAL_FAILURE(...).

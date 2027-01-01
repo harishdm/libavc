@@ -39,6 +39,7 @@ class EncHelper {
     bool outputPresent = false;
     size_t outputBytes = 0;
     libavc::test::FrameType frameType = libavc::test::FrameType::na;
+    uint32_t avgQp = 0;
     uint32_t timestampLow = 0;
     uint32_t timestampHigh = 0;
   };
@@ -82,9 +83,11 @@ class EncHelper {
       mRcMode = static_cast<size_t>(rcMode);
       return *this;
     }
-    Builder& setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize = 0) {
+    Builder& setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize = 0,
+                          size_t initVbvFullness = 0) {
       mVbvBufferDelay = vbvBufferDelay;
       mVbvBufSize = vbvBufSize;
+      mInitVbvFullness = initVbvFullness;
       return *this;
     }
     Builder& setFrameQp(size_t qp) {
@@ -150,6 +153,7 @@ class EncHelper {
     size_t mRcMode = 1;
     size_t mVbvBufferDelay = 1000;
     size_t mVbvBufSize = 0;
+    size_t mInitVbvFullness = 0;
     size_t mFrameQp = 26;
     size_t mMinQp = 4;
     size_t mMaxQp = 51;
@@ -184,7 +188,9 @@ class EncHelper {
   void deinitEncoder();
 
   // Dynamic rate control updates (applied on the next encode call)
-  bool setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize = 0);
+  bool setBitrate(size_t bitrate);
+  bool setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize = 0,
+                    size_t initVbvFullness = 0);
   bool setFrameRate(size_t srcFrameRate, size_t tgtFrameRate);
   bool setQp(size_t initQp, size_t minQp = 4, size_t maxQp = 51);
 
@@ -217,6 +223,7 @@ class EncHelper {
   size_t mRcMode = 1;
   size_t mVbvBufferDelay = 1000;
   size_t mVbvBufSize = 0;
+  size_t mInitVbvFullness = 0;
   size_t mFrameQp = 26;
   size_t mMinQp = 4;
   size_t mMaxQp = 51;

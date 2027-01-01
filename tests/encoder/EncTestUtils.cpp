@@ -29,13 +29,13 @@ namespace test {
 
 LeakyBucketTrace simulateLeakyBucket(
     const std::vector<EncHelper::FrameInfo>& frames, double bitrateBps,
-    double fps) {
+    double fps, double initFullnessBits) {
   LeakyBucketTrace trace;
   trace.peakFullnessBits.reserve(frames.size());
   trace.postDrainFullnessBits.reserve(frames.size());
 
   const double drainBitsPerFrame = bitrateBps / fps;
-  double fullness = 0.0;
+  double fullness = initFullnessBits;
   for (const auto& frame : frames) {
     fullness += static_cast<double>(frame.outputBytes) * 8.0;
     trace.peakFullnessBits.push_back(fullness);

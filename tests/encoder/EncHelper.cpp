@@ -148,6 +148,7 @@ std::unique_ptr<EncHelper> EncHelper::Builder::build() {
   helper->mRcMode = mRcMode;
   helper->mVbvBufferDelay = mVbvBufferDelay;
   helper->mVbvBufSize = mVbvBufSize;
+  helper->mInitVbvFullness = mInitVbvFullness;
   helper->mFrameQp = mFrameQp;
   helper->mMinQp = mMinQp;
   helper->mMaxQp = mMaxQp;
@@ -379,20 +380,9 @@ bool EncHelper::initEncoder() {
   }
 
   // 10. Set bitrate
-  {
-    ive_ctl_set_bitrate_ip_t brIp = {};
-    ive_ctl_set_bitrate_op_t brOp = {};
-    brIp.u4_size = sizeof(ive_ctl_set_bitrate_ip_t);
-    brOp.u4_size = sizeof(ive_ctl_set_bitrate_op_t);
-    brIp.e_cmd = IVE_CMD_VIDEO_CTL;
-    brIp.e_sub_cmd = IVE_CMD_CTL_SET_BITRATE;
-    brIp.u4_target_bitrate = mBitrate;
-    brIp.u4_timestamp_high = -1;
-    brIp.u4_timestamp_low = -1;
-    if (ih264e_api_function(codecObj, &brIp, &brOp) != IV_SUCCESS) {
-      deinitEncoder();
-      return false;
-    }
+  if (!setBitrate(mBitrate)) {
+    deinitEncoder();
+    return false;
   }
 
   // 11. Set QP
@@ -420,7 +410,7 @@ bool EncHelper::initEncoder() {
   }
 
   // 13. Set VBV params
-  if (!setVbvParams(mVbvBufferDelay, mVbvBufSize)) {
+  if (!setVbvParams(mVbvBufferDelay, mVbvBufSize, mInitVbvFullness)) {
     deinitEncoder();
     return false;
   }
@@ -582,21 +572,47 @@ std::string EncHelper::computeReconFrameMd5(void* pv_recon_buf) {
   return md5.finalize();
 }
 
-bool EncHelper::setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize) {
+bool EncHelper::setBitrate(size_t bitrate) {
   if (!mCodec) {
     return false;
   }
 
-  ive_ctl_set_vbv_params_ip_t vbvIp = {};
-  ive_ctl_set_vbv_params_op_t vbvOp = {};
-  vbvIp.u4_size = sizeof(ive_ctl_set_vbv_params_ip_t);
-  vbvOp.u4_size = sizeof(ive_ctl_set_vbv_params_op_t);
-  vbvIp.e_cmd = IVE_CMD_VIDEO_CTL;
-  vbvIp.e_sub_cmd = IVE_CMD_CTL_SET_VBV_PARAMS;
-  vbvIp.u4_vbv_buf_size = static_cast<UWORD32>(vbvBufSize);
-  vbvIp.u4_vbv_buffer_delay = static_cast<UWORD32>(vbvBufferDelay);
-  vbvIp.u4_timestamp_high = 0xFFFFFFFFu;
-  vbvIp.u4_timestamp_low = 0xFFFFFFFFu;
+  ive_ctl_set_bitrate_ip_t brIp = {};
+  ive_ctl_set_bitrate_op_t brOp = {};
+  brIp.u4_size = sizeof(ive_ctl_set_bitrate_ip_t);
+  brOp.u4_size = sizeof(ive_ctl_set_bitrate_op_t);
+  brIp.e_cmd = IVE_CMD_VIDEO_CTL;
+  brIp.e_sub_cmd = IVE_CMD_CTL_SET_BITRATE;
+  brIp.u4_target_bitrate = static_cast<UWORD32>(bitrate);
+  brIp.u4_timestamp_high = 0xFFFFFFFFu;
+  brIp.u4_timestamp_low = 0xFFFFFFFFu;
+
+  if (ih264e_api_function(static_cast<iv_obj_t*>(mCodec), &brIp, &brOp) !=
+      IV_SUCCESS) {
+    return false;
+  }
+
+  mBitrate = bitrate;
+  return true;
+}
+
+bool EncHelper::setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize,
+                             size_t initVbvFullness) {
+  if (!mCodec) {
+    return false;
+  }
+
+  ih264e_ctl_set_vbv_params_ip_t vbvIp = {};
+  ih264e_ctl_set_vbv_params_op_t vbvOp = {};
+  vbvIp.s_ive_ip.u4_size = sizeof(ih264e_ctl_set_vbv_params_ip_t);
+  vbvOp.s_ive_op.u4_size = sizeof(ih264e_ctl_set_vbv_params_op_t);
+  vbvIp.s_ive_ip.e_cmd = IVE_CMD_VIDEO_CTL;
+  vbvIp.s_ive_ip.e_sub_cmd = IVE_CMD_CTL_SET_VBV_PARAMS;
+  vbvIp.s_ive_ip.u4_vbv_buf_size = static_cast<UWORD32>(vbvBufSize);
+  vbvIp.s_ive_ip.u4_vbv_buffer_delay = static_cast<UWORD32>(vbvBufferDelay);
+  vbvIp.s_ive_ip.u4_timestamp_high = 0xFFFFFFFFu;
+  vbvIp.s_ive_ip.u4_timestamp_low = 0xFFFFFFFFu;
+  vbvIp.u4_init_vbv_fullness = static_cast<UWORD32>(initVbvFullness);
 
   if (ih264e_api_function(static_cast<iv_obj_t*>(mCodec), &vbvIp, &vbvOp) !=
       IV_SUCCESS) {
@@ -605,6 +621,7 @@ bool EncHelper::setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize) {
 
   mVbvBufferDelay = vbvBufferDelay;
   mVbvBufSize = vbvBufSize;
+  mInitVbvFullness = initVbvFullness;
   return true;
 }
 
@@ -775,6 +792,7 @@ bool EncHelper::encodeFrame(FrameInfo& frameInfo, bool noInput) {
   frameInfo.outputBytes =
       frameInfo.outputPresent ? encodeOp.s_ive_op.s_out_buf.u4_bytes : 0;
   frameInfo.frameType = getFrameType(encodeOp.s_ive_op.u4_encoded_frame_type);
+  frameInfo.avgQp = encodeOp.u4_avg_qp;
   frameInfo.timestampLow = encodeOp.s_ive_op.u4_timestamp_low;
   frameInfo.timestampHigh = encodeOp.s_ive_op.u4_timestamp_high;
 
